@@ -79,6 +79,16 @@ type Translations interface {
 	RequestTranslation(ctx context.Context, limit int) error
 }
 
+// ScoreFallback, when set, enables the admin endpoints an external fallback
+// scorer uses while the built-in LLM scorer is rate limited or down:
+// GET /api/pipeline/pending-scores lists the items waiting for a score and
+// POST /api/items/{id}/score saves an externally produced analysis through
+// the same guarded write the built-in scorer uses.
+type ScoreFallback interface {
+	PendingScores(ctx context.Context, limit int) ([]domain.PendingScore, error)
+	SaveScore(ctx context.Context, id int64, a domain.Analysis) (bool, error)
+}
+
 // VoteStore persists anonymous per-device item votes and short-lived IP rate limits.
 type VoteStore interface {
 	Vote(ctx context.Context, itemID int64, deviceHash string, vote int) (domain.VoteResult, error)
@@ -108,6 +118,10 @@ type Server struct {
 	Cleanup CleanupRunner
 	// Translations, when set, enables GET/POST /api/pipeline/translate (admin only).
 	Translations Translations
+	// ScoreFallback, when set, enables the external fallback scorer endpoints
+	// (admin only): GET /api/pipeline/pending-scores and
+	// POST /api/items/{id}/score.
+	ScoreFallback ScoreFallback
 	// Votes, when set, enables anonymous per-device voting (POST /api/items/{id}/vote).
 	Votes          VoteStore
 	VoteHashSecret []byte
@@ -233,6 +247,8 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/pipeline/cleanup", s.cleanupPipeline)
 		r.Get("/pipeline/translate", s.translationStatus)
 		r.Post("/pipeline/translate", s.requestTranslation)
+		r.Get("/pipeline/pending-scores", s.pendingScores)
+		r.Post("/items/{id}/score", s.saveItemScore)
 		r.Post("/items/ingest", s.ingestItems)
 		r.Get("/admin/alerts", s.adminAlerts)
 		r.Post("/admin/alerts/test", s.adminAlertTest)
