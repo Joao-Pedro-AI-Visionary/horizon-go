@@ -102,6 +102,29 @@ func (r AIRepo) PendingScore(ctx context.Context, maxAttempts, limit int) ([]int
 	return r.ids(ctx, `SELECT id FROM items WHERE status = 'raw' AND score IS NULL AND score_attempts < $1 ORDER BY id LIMIT $2`, maxAttempts, limit)
 }
 
+// PendingScoreRows lists unscored items with the fields an external fallback
+// scorer needs, oldest first. It applies the same filter as PendingScore.
+func (r AIRepo) PendingScoreRows(ctx context.Context, maxAttempts, limit int) ([]ScoreRow, error) {
+	rows, err := r.DB.Query(ctx, `
+SELECT i.id, i.title, i.url, i.content, i.author, s.kind, i.score IS NOT NULL, i.status = 'failed'
+FROM items i JOIN sources s ON s.id = i.source_id
+WHERE i.status = 'raw' AND i.score IS NULL AND i.score_attempts < $1
+ORDER BY i.id LIMIT $2`, maxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ScoreRow
+	for rows.Next() {
+		var s ScoreRow
+		if err := rows.Scan(&s.ID, &s.Title, &s.URL, &s.Content, &s.Author, &s.SourceKind, &s.Scored, &s.Failed); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 // PendingDedup lists scored items not yet clustered (with or without an
 // embedding: items without one become single-item clusters).
 func (r AIRepo) PendingDedup(ctx context.Context, limit int) ([]int64, error) {

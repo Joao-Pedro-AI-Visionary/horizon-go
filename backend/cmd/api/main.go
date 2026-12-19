@@ -315,14 +315,14 @@ func run(ctx context.Context, log *slog.Logger) error {
 	opsAlerts := opsAlertsFromEnv(os.Getenv, read, log)
 	collector := &app.Collector{Publisher: bus, Runs: postgres.FetchRunRepo{DB: pool}, Timeout: timeout, Log: log}
 	srv := &httpapi.Server{
-		Store:       read,
-		Sources:     sources,
-		Votes:       votes,
+		Store:          read,
+		Sources:        sources,
+		Votes:          votes,
 		VoteHashSecret: voteSecret,
-		Cleanup:     &retention.Service{Store: postgres.CleanupRepo{DB: pool}},
-		Digests:     &digest.Service{Store: read, Failures: read},
-		Alerts:      read,
-		AlertTester: opsAlerts,
+		Cleanup:        &retention.Service{Store: postgres.CleanupRepo{DB: pool}},
+		Digests:        &digest.Service{Store: read, Failures: read},
+		Alerts:         read,
+		AlertTester:    opsAlerts,
 		Collector: &ingest.Pipeline{
 			Sources:   sources,
 			Collector: collector,
@@ -332,23 +332,26 @@ func run(ctx context.Context, log *slog.Logger) error {
 		Pusher: &ingest.Pusher{Sources: sources, Items: postgres.ItemRepo{DB: pool}, Publisher: bus},
 		// The worker owns the model: the API only reads counters and queues sweeps.
 		Translations: enrich.TranslationQueue{Repo: postgres.AIRepo{DB: pool}, Bus: bus},
+		// External fallback scorer endpoints: used only while the built-in
+		// LLM scorer is rate limited or down; the writes reuse AIRepo.
+		ScoreFallback: enrich.FallbackScorer{Repo: postgres.AIRepo{DB: pool}},
 		ValidateSource: func(c domain.SourceConfig) error {
 			_, err := source.Build(c, nil, source.BaseURLs{})
 			return err
 		},
-		ValidateCron:    digest.ValidateCron,
-		Checks:          []httpapi.Check{{Name: "postgres", Fn: read.Ping}, {Name: "nats", Fn: bus.Ping}},
-		Window:          envDuration("COLLECT_WINDOW", 24*time.Hour),
-		AllowedOrigins:  corsOrigins(os.Getenv),
-		FrontURL:        newsletterSvc.FrontURL,
-		CollectCooldown: envDuration("COLLECT_COOLDOWN", 0),
-		AdminToken:      strings.TrimSpace(os.Getenv("HORIZON_ADMIN_TOKEN")),
-		Login:           login,
-		Reset:           reset,
+		ValidateCron:      digest.ValidateCron,
+		Checks:            []httpapi.Check{{Name: "postgres", Fn: read.Ping}, {Name: "nats", Fn: bus.Ping}},
+		Window:            envDuration("COLLECT_WINDOW", 24*time.Hour),
+		AllowedOrigins:    corsOrigins(os.Getenv),
+		FrontURL:          newsletterSvc.FrontURL,
+		CollectCooldown:   envDuration("COLLECT_COOLDOWN", 0),
+		AdminToken:        strings.TrimSpace(os.Getenv("HORIZON_ADMIN_TOKEN")),
+		Login:             login,
+		Reset:             reset,
 		Newsletter:        newsletterSvc,
 		NewsletterLimiter: &httpapi.LoginLimiter{Max: 10, Window: 10 * time.Minute, MaxBlock: time.Hour},
 		RequireAdmin:      isProduction(os.Getenv),
-		Log:             log,
+		Log:               log,
 	}
 	if schedEnabled {
 		srv.OnCollect = func(c context.Context, at time.Time) {

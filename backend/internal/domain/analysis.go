@@ -15,6 +15,18 @@ type Analysis struct {
 	Tags    []string `json:"tags"`
 }
 
+// PendingScore is one item still waiting for a score, as handed to an
+// external fallback scorer while the built-in scorer is unavailable. It
+// carries exactly the fields the scoring prompt is built from.
+type PendingScore struct {
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	URL        string `json:"url"`
+	Content    string `json:"content"`
+	Author     string `json:"author"`
+	SourceKind string `json:"source_kind"`
+}
+
 // ContentHash identifies the analyzable content of an item. It keys the AI
 // cache, so the same text is never sent to the model twice.
 func ContentHash(parts ...string) string {
