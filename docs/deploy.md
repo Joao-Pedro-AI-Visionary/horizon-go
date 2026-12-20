@@ -143,9 +143,23 @@ O que isso significa na prática:
   dia pontuam em torno de **100 a 130 notícias novas por dia**. O adapter
   espaça as chamadas (`LLM_RPM=20`), espera a janela de tokens por minuto
   quando os headers `x-ratelimit-remaining-tokens` ficam baixos e respeita o
-  `Retry-After` dos 429, com no máximo 3 tentativas. Quando a cota do dia
-  acaba, o adapter para de chamar até o horário indicado, os itens ficam como
-  `raw` e o backfill de 10 minutos tenta de novo depois, sem martelar a API.
+  `Retry-After` dos 429, com no máximo 3 tentativas. A tradução pt-BR de cada
+  item sai do mesmo orçamento. Em 17–20/12/2026 a demanda passou da cota, e a
+  fila (que era do mais antigo para o mais novo) congelou o feed (ver
+  `FIX-REPORT.md`). Desde então:
+  - **Reserva automática:** quando o Groq limita ou cai, a mesma chamada vai
+    para o Workers AI (`@cf/openai/gpt-oss-20b`), que usa as credenciais
+    `CF_ACCOUNT_ID`/`CF_API_TOKEN` dos embeddings (nenhuma chave nova). A cota
+    grátis é de 10.000 neurons/dia, dividida com os embeddings e zerada às
+    00:00 UTC. No plano Workers Free o excedente falha. No Workers Paid ele é
+    **cobrado**.
+  - **Pausa e retomada:** se o modelo (e a reserva) falharem, a varredura
+    para no primeiro erro, registra **um** `ERROR SCORING PAUSED` com o tamanho
+    da fila, abre o alerta "Pontuação" (badge e e-mail, se o Resend estiver
+    configurado) e volta sozinha quando a cota libera (ou com backoff de
+    1 a 10 min). Quando pontua de novo, registra `scoring resumed` e fecha o alerta.
+  - **Mais novo primeiro:** o backfill pontua do item mais novo para o mais
+    antigo, para o feed não ficar atrás de um backlog.
 - **JetStream é efêmero.** Mensagens pendentes se perdem quando o serviço
   reinicia ou dorme. Isso é aceitável, porque tudo está no Postgres e o
   backfill do scorer e do deduper recoloca na fila o que ficou sem score ou
@@ -257,6 +271,11 @@ Veja `.env.production.example`. Resumo:
 | `LLM_PROVIDER` | `groq` | `ollama` (padrão local), `groq` ou `openai` |
 | `LLM_MODEL` | `openai/gpt-oss-20b` | |
 | `LLM_RPM` | `20` | |
+| `LLM_FALLBACK_PROVIDER` | (vazio = auto) | auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
+| `LLM_FALLBACK_MODEL` | `@cf/openai/gpt-oss-20b` | modelo de reserva do Workers AI |
+| `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | `60` / `2048` | |
+| `LLM_FALLBACK_REASONING_EFFORT` | `low` | `none` omite o parâmetro |
+| `LLM_FALLBACK_DAILY_CALLS` | `150` | teto de chamadas da reserva por dia UTC (~7.500 dos 10.000 neurons grátis; o resto fica para os embeddings) |
 | `EMBED_PROVIDER` | `cloudflare` | `ollama` (padrão local), `cloudflare` ou `none` |
 | `EMBED_MODEL` | `@cf/baai/bge-base-en-v1.5` | precisa ter 768 dims |
 | `SCORE_WORKERS` | `1` | |
