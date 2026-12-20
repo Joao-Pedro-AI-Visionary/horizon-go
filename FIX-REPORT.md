@@ -127,5 +127,6 @@ Custo da reserva (doc oficial da Cloudflare, lida em 20/12): 10.000 neurons/dia 
 
 ## 7. Entrega
 
-- Branch local `jp-fix-scoring-stall`, com commits locais. **Push, PR, merge e conferência do deploy no Render: aguardando autorização explícita do Jpdev.** O `CLAUDE.md` do projeto proíbe push, e o merge dispara o auto-deploy em produção.
+- 20/12 ~18:45: o Jpdev autorizou **push + PR, sem merge**. O `/prepush` passou: sync, segredos (um falso positivo no texto deste relatório foi corrigido), estático e colisão ok. A suíte rodou em `a655ec9`. **PR #12:** https://github.com/Joao-Pedro-AI-Visionary/horizon-go/pull/12
+- ⚠ **O merge é do Jpdev**, depois de revisar `fallback.go` (`joinFailures`) e `openai.go` (`StatusError.Is`). **Ainda NÃO está em produção.** O feed de hoje só destravou por causa da drenagem externa da ponte.
 - Depois do merge: conferir no Render se o deploy do commit novo aconteceu. O auto-deploy falhou em 19/12. Se não aconteceu, **é preciso fazer o deploy manual pelo painel** antes de considerar pronto. No log do deploy, procure `llm fallback ready ... fallback=@cf/openai/gpt-oss-20b daily_calls=150`.
