@@ -37,6 +37,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/jpdev/horizon-go/internal/adapters/bus/natsbus"
+	"github.com/jpdev/horizon-go/internal/adapters/llm/fallback"
 	"github.com/jpdev/horizon-go/internal/adapters/store/postgres"
 	"github.com/jpdev/horizon-go/internal/app"
 	"github.com/jpdev/horizon-go/internal/config"
@@ -140,9 +141,29 @@ func newAIStages(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, bus 
 	if err != nil {
 		return nil, err
 	}
+	fb, err := buildFallback(os.Getenv, func(ctx context.Context, u domain.TokenUsage) {
+		if err := usage.Record(context.WithoutCancel(ctx), u); err != nil {
+			log.Warn("record token usage", "err", err)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	primary := llm
+	var degraded func() bool
+	if fb != nil {
+		daily := fallbackDailyCalls(os.Getenv)
+		log.Info("llm fallback ready", "primary", llm.Model(), "fallback", fb.Model(), "daily_calls", daily)
+		chain := fallback.NewCapped(llm, fb, log, daily, nil).(*fallback.Chain)
+		llm, degraded = chain, chain.Degraded
+	}
 	// items.embedding is vector(768) (nomic-embed-text). emb is nil with
 	// EMBED_PROVIDER=none: no embeddings, every item its own cluster.
 	an := &app.Analyzer{LLM: llm, Embedder: emb, Cache: postgres.AICache{DB: pool}, Dims: embedDims}
+	// Translation is best-effort with its own backfill: it uses the primary
+	// model only and never spends the fallback's daily cap (scoring and dedup
+	// keep the fallback, since the feed waits on them).
+	anPrimary := &app.Analyzer{LLM: primary, Embedder: emb, Cache: postgres.AICache{DB: pool}, Dims: embedDims}
 	repo := postgres.AIRepo{DB: pool}
 	rawCons, err := bus.Consumer(ctx, enrich.ScorerDurable, bus.RawSubject(), enrich.AckWait)
 	if err != nil {
@@ -159,18 +180,18 @@ func newAIStages(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, bus 
 	log.Info("ai stages ready", "llm", an.LLM.Model(), "embedder", embName, "workers", o.workers,
 		"dup", o.th.Duplicate, "ambiguous", o.th.Ambiguous, "window", o.dedupWindow)
 	st := &aiStages{
-		scorer:     &enrich.Scorer{Repo: repo, Analyzer: an, Bus: bus, Workers: o.workers, Log: log},
+		scorer:     scorerWithAlerts(&enrich.Scorer{Repo: repo, Analyzer: an, Bus: bus, Workers: o.workers, Log: log, Degraded: degraded, TranslateWith: anPrimary}, pool, log),
 		deduper:    &enrich.Deduper{Repo: repo, Analyzer: an, Bus: bus, Thresholds: o.th, Window: o.dedupWindow, Log: log},
 		rawCons:    rawCons,
 		scoredCons: scoredCons,
 	}
 	if o.translate {
-		// Same Analyzer, hence the same LLM client and LLM_RPM limiter as the
-		// scorer: the backfill never adds a second request budget.
+		// Same primary LLM client and LLM_RPM limiter as the scorer: the
+		// backfill never adds a second request budget nor spends the fallback.
 		if st.transCons, err = bus.Consumer(ctx, enrich.TranslatorDurable, bus.TranslateSubject(), enrich.AckWait); err != nil {
 			return nil, err
 		}
-		st.translator = &enrich.Translator{Repo: repo, Model: an, Batch: o.transBatch, BackfillEvery: o.transEvery, Log: log}
+		st.translator = &enrich.Translator{Repo: repo, Model: anPrimary, Batch: o.transBatch, BackfillEvery: o.transEvery, Log: log}
 		log.Info("translation backfill ready", "batch", o.transBatch, "every", o.transEvery)
 	}
 	return st, nil

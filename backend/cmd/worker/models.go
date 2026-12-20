@@ -106,3 +106,91 @@ func buildModels(env func(string) string, onUsage func(context.Context, domain.T
 	}
 	return llm, emb, nil
 }
+
+// Fallback chat model (Workers AI, OpenAI-compatible endpoint).
+const (
+	cloudflareFallbackModel     = "@cf/openai/gpt-oss-20b"
+	cloudflareFallbackRPM       = 60   // well below the 300 RPM Workers AI text-generation limit
+	cloudflareFallbackMaxTokens = 2048 // room for low-effort reasoning plus the JSON answer
+)
+
+// buildFallback picks the chat model that answers while the primary is rate
+// limited or down (see internal/adapters/llm/fallback), or nil for none:
+//
+//	LLM_FALLBACK_PROVIDER  "" (auto) | cloudflare | none
+//	    auto = cloudflare when the primary is hosted (groq, openai) and
+//	    CF_ACCOUNT_ID + CF_API_TOKEN are set (the embedding credentials:
+//	    no new key); none otherwise
+//	LLM_FALLBACK_MODEL     default @cf/openai/gpt-oss-20b
+//	LLM_FALLBACK_RPM       default 60
+//	LLM_FALLBACK_MAX_TOKENS default 2048
+//	LLM_FALLBACK_REASONING_EFFORT default low; "none" omits it
+//
+// The Workers AI free allocation (10,000 neurons/day, reset 00:00 UTC) is
+// shared with the embeddings; on Workers Free a spent allocation fails the
+// call (no charge), on Workers Paid the excess is billed.
+func buildFallback(env func(string) string, onUsage func(context.Context, domain.TokenUsage)) (ports.LLM, error) {
+	get := func(k, def string) string {
+		if v := strings.TrimSpace(env(k)); v != "" {
+			return v
+		}
+		return def
+	}
+	num := func(k string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(env(k))); err == nil && n > 0 {
+			return n
+		}
+		return def
+	}
+	acc, tok := strings.TrimSpace(env("CF_ACCOUNT_ID")), strings.TrimSpace(env("CF_API_TOKEN"))
+	p := strings.ToLower(get("LLM_FALLBACK_PROVIDER", ""))
+	switch p {
+	case "none":
+		return nil, nil
+	case "":
+		primary := strings.ToLower(get("LLM_PROVIDER", "ollama"))
+		if (primary != "groq" && primary != "openai") || acc == "" || tok == "" {
+			return nil, nil
+		}
+	case "cloudflare":
+		if acc == "" || tok == "" {
+			return nil, fmt.Errorf("LLM_FALLBACK_PROVIDER=cloudflare needs CF_ACCOUNT_ID and CF_API_TOKEN")
+		}
+	default:
+		return nil, fmt.Errorf("unknown LLM_FALLBACK_PROVIDER %q (cloudflare or none)", p)
+	}
+	effort := get("LLM_FALLBACK_REASONING_EFFORT", "low")
+	if strings.EqualFold(effort, "none") {
+		effort = ""
+	}
+	// The Workers AI OpenAI dialect for this model is not documented in detail
+	// (JSON mode, reasoning_format): send only the common fields; the scoring
+	// and translation parsers already extract the JSON object from the text.
+	return openai.New(openai.Config{
+		Name:              "cloudflare",
+		BaseURL:           "https://api.cloudflare.com/client/v4/accounts/" + acc + "/ai/v1",
+		APIKey:            tok,
+		Model:             get("LLM_FALLBACK_MODEL", cloudflareFallbackModel),
+		ReasoningEffort:   effort,
+		NoReasoningFormat: true,
+		NoJSONMode:        true,
+		LegacyMaxTokens:   true,
+		MaxTokens:         num("LLM_FALLBACK_MAX_TOKENS", cloudflareFallbackMaxTokens),
+		Limiter:           ratelimit.NewPerMinute("cloudflare", num("LLM_FALLBACK_RPM", cloudflareFallbackRPM)),
+		OnUsage:           onUsage,
+	}), nil
+}
+
+// cloudflareFallbackDailyCalls caps fallback calls per UTC day. A scoring
+// call is ~2K input + ~0.5K output tokens, about 50 neurons for gpt-oss-20b
+// (18,182 in / 27,273 out per M tokens): 150 calls use ~7,500 of the 10,000
+// free daily neurons and leave the rest to the embeddings.
+const cloudflareFallbackDailyCalls = 150
+
+// fallbackDailyCalls reads LLM_FALLBACK_DAILY_CALLS.
+func fallbackDailyCalls(env func(string) string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(env("LLM_FALLBACK_DAILY_CALLS"))); err == nil && n > 0 {
+		return n
+	}
+	return cloudflareFallbackDailyCalls
+}
