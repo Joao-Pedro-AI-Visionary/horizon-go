@@ -3,6 +3,7 @@ package openai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -184,5 +185,84 @@ func TestAuthErrorIsPermanent(t *testing.T) {
 	defer srv2.Close()
 	if _, err := groqAt(srv2.URL, nil).Chat(context.Background(), ports.ChatRequest{User: "x"}); err == nil || retry.IsPermanent(err) {
 		t.Fatalf("502 must be retryable: %v", err)
+	}
+}
+
+// A spent daily quota must not be retried by the caller's short backoff
+// (retry.Do): seconds of waiting cannot fix a block of hours.
+func TestLimitedErrorIsPermanent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "3600")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := groqAt(srv.URL, nil)
+	_, _ = c.Chat(context.Background(), ports.ChatRequest{User: "x"})
+	_, err := c.Chat(context.Background(), ports.ChatRequest{User: "x"})
+	if !IsLimited(err) || !retry.IsPermanent(err) {
+		t.Fatalf("err = %v (limited=%v permanent=%v), want a permanent LimitedError", err, IsLimited(err), retry.IsPermanent(err))
+	}
+}
+
+// A provider with an unverified OpenAI dialect (the Workers AI fallback) can
+// drop JSON mode and reasoning_format and use the classic max_tokens.
+func TestPlainDialectRequestShape(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.Write([]byte(okBody))
+	}))
+	defer srv.Close()
+	c := New(Config{Name: "cloudflare", BaseURL: srv.URL, Model: "@cf/openai/gpt-oss-20b", ReasoningEffort: "low",
+		NoReasoningFormat: true, NoJSONMode: true, LegacyMaxTokens: true, MaxTokens: 2048})
+	if _, err := c.Chat(context.Background(), ports.ChatRequest{User: "x", JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["response_format"]; ok {
+		t.Errorf("response_format sent: %v", got)
+	}
+	if _, ok := got["reasoning_format"]; ok {
+		t.Errorf("reasoning_format sent: %v", got)
+	}
+	if _, ok := got["max_completion_tokens"]; ok {
+		t.Errorf("max_completion_tokens sent: %v", got)
+	}
+	if got["reasoning_effort"] != "low" || got["max_tokens"] != float64(2048) {
+		t.Errorf("request = %v", got)
+	}
+}
+
+// The status code is exposed so the scorer can tell a request that is bad
+// for one item (413 too large, 400, 422) from a provider outage.
+func TestStatusErrorCarriesTheCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		w.Write([]byte(`{"error":{"message":"Request too large"}}`))
+	}))
+	defer srv.Close()
+	_, err := groqAt(srv.URL, nil).Chat(context.Background(), ports.ChatRequest{User: "x"})
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusRequestEntityTooLarge || !retry.IsPermanent(err) || !ports.IsItemRejected(err) {
+		t.Fatalf("err = %v, want a permanent *StatusError 413 that rejects the item", err)
+	}
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv2.Close()
+	if _, err := groqAt(srv2.URL, nil).Chat(context.Background(), ports.ChatRequest{User: "x"}); ports.IsItemRejected(err) {
+		t.Fatalf("401 is a configuration outage, not an item rejection: %v", err)
+	}
+}
+
+// Review N1: a generic 400 is usually a request the provider refuses for every
+// item (an unknown parameter, a retired model): an outage, not a bad item.
+func TestGeneric400IsNotAnItemRejection(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"unknown parameter"}}`))
+	}))
+	defer srv.Close()
+	if _, err := groqAt(srv.URL, nil).Chat(context.Background(), ports.ChatRequest{User: "x"}); err == nil || ports.IsItemRejected(err) {
+		t.Fatalf("400 = %v, want an error that is not an item rejection", err)
 	}
 }
