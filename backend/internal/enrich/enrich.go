@@ -21,6 +21,7 @@ import (
 	"github.com/jpdev/horizon-go/internal/adapters/store/postgres"
 	"github.com/jpdev/horizon-go/internal/app"
 	"github.com/jpdev/horizon-go/internal/domain"
+	"github.com/jpdev/horizon-go/internal/ports"
 )
 
 // Durable consumer names.
@@ -117,8 +118,22 @@ type Scorer struct {
 	// BackfillEvery is the period of the database sweep in Run.
 	BackfillEvery time.Duration
 	Log           *slog.Logger
+	// OnPause and OnResume, optional, are called once when scoring pauses
+	// on an outage and when it scores again (operational alerts). Now is
+	// for tests.
+	OnPause  func(ctx context.Context, ev PauseEvent)
+	OnResume func(ctx context.Context, downFor time.Duration)
+	// TranslateWith, optional, runs the pt-BR step after a score (default
+	// Analyzer). Production gives it the primary model only, so translations
+	// (best-effort, backfilled later) never spend the fallback's daily cap.
+	TranslateWith *app.Analyzer
+	// Degraded, optional, reports that answers come from the fallback model
+	// (fallback.Chain.Degraded): its invalid outputs then spend no attempt.
+	Degraded func() bool
+	Now      func() time.Time
 
 	Stats ScoreStats
+	pause pauseState
 }
 
 func (s *Scorer) log() *slog.Logger {
@@ -181,7 +196,11 @@ func (s *Scorer) ScoreItem(ctx context.Context, id int64) (bool, error) {
 // the LLM. A failure is only logged; the score stays and the translation
 // backfill retries later. It reports whether a translation was saved.
 func (s *Scorer) TranslateItem(ctx context.Context, id int64, title, summary string) bool {
-	t, err := s.Analyzer.Translate(ctx, title, summary)
+	an := s.Analyzer
+	if s.TranslateWith != nil {
+		an = s.TranslateWith
+	}
+	t, err := an.Translate(ctx, title, summary)
 	if err != nil {
 		s.Stats.TranslateFailed.Add(1)
 		s.log().Warn("translate failed, keeping the score", "item", id, "err", err)
@@ -205,16 +224,34 @@ type scoreJob struct {
 }
 
 func (s *Scorer) process(ctx context.Context, j scoreJob) {
+	if until := s.pausedUntil(); !until.IsZero() {
+		// Paused on an outage: do not spend a model call; the sweep after the
+		// pause (or the redelivery) brings the item back.
+		if j.msg != nil {
+			_ = j.msg.NakWithDelay(until.Sub(s.now()))
+		}
+		return
+	}
 	stop := heartbeat(j.msg)
 	ok, err := s.ScoreItem(ctx, j.id)
 	stop()
+	if isOutage(ctx, err) {
+		s.pauseFor(ctx, err)
+	} else if ok {
+		// Only a real score proves the model is back: an item that was
+		// already scored (most items.raw messages) says nothing about it.
+		s.resume(ctx)
+	}
 	switch {
 	case err != nil:
 		s.Stats.Failed.Add(1)
-		s.log().Error("score failed", "item", j.id, "err", err)
-		// Only output the model keeps getting wrong for this item spends an
-		// attempt; outages, cancellation and config errors do not.
-		counts := errors.Is(err, app.ErrInvalidOutput)
+		s.log().Warn("score failed", "item", j.id, "err", err)
+		// Only output the model keeps getting wrong for this item, or a
+		// request the provider refuses for this item, spends an attempt;
+		// outages, cancellation and config errors do not, and neither does
+		// invalid output of the (unvalidated) fallback model.
+		degraded := s.Degraded != nil && s.Degraded()
+		counts := (errors.Is(err, app.ErrInvalidOutput) && !degraded) || ports.IsItemRejected(err)
 		if rerr := s.Repo.RecordScoreFailure(context.WithoutCancel(ctx), j.id, err, counts, s.maxAttempts()); rerr != nil {
 			s.log().Error("record failure", "item", j.id, "err", rerr)
 		}
@@ -274,13 +311,21 @@ func (s *Scorer) rawHandler(ctx context.Context, jobs chan<- scoreJob) func(jets
 	}
 }
 
-// Backfill queues every item that still has no score.
+// Backfill queues every item that still has no score, newest first, and
+// stops as soon as scoring pauses on an outage.
 func (s *Scorer) backfill(ctx context.Context, jobs chan<- scoreJob) error {
+	if !s.pausedUntil().IsZero() {
+		return nil
+	}
 	ids, err := s.Repo.PendingScore(ctx, s.maxAttempts(), 100_000)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for i, id := range ids {
+		if until := s.pausedUntil(); !until.IsZero() {
+			s.log().Warn("score sweep stopped: scoring paused", "left", len(ids)-i, "resume_at", until)
+			return nil
+		}
 		select {
 		case jobs <- scoreJob{id: id}:
 		case <-ctx.Done():
@@ -319,8 +364,21 @@ func (s *Scorer) Run(ctx context.Context, cons jetstream.Consumer) error {
 			s.log().Error("score backfill", "err", err)
 		}
 	}
+	// The next sweep comes after BackfillEvery or, while scoring is paused,
+	// when the pause ends (e.g. the provider's quota reset).
 	sweep()
-	every(ctx, s.BackfillEvery, sweep)
+	t := time.NewTimer(s.nextSweep())
+	defer t.Stop()
+loop:
+	for {
+		select {
+		case <-ctx.Done():
+			break loop
+		case <-t.C:
+			sweep()
+			t.Reset(s.nextSweep())
+		}
+	}
 	cc.Stop()
 	<-cc.Closed()
 	return nil
