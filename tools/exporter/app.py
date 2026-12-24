@@ -52,7 +52,7 @@ def list_columns(conn, schema):
         cur.execute(
             "SELECT table_name, column_name, ordinal_position, "
             "pg_catalog.format_type(a.atttypid, a.atttypmod) AS type, "
-            "c.is_nullable "
+            "c.is_nullable, c.data_type, c.udt_name "
             "FROM information_schema.columns c "
             "JOIN pg_catalog.pg_attribute a "
             "  ON a.attname = c.column_name "
@@ -63,7 +63,8 @@ def list_columns(conn, schema):
             (schema,),
         )
         cols = [
-            {"table": r[0], "column": r[1], "position": r[2], "type": r[3], "nullable": r[4]}
+            {"table": r[0], "column": r[1], "position": r[2], "type": r[3],
+             "nullable": r[4], "data_type": r[5], "udt_name": r[6]}
             for r in cur.fetchall()
         ]
     return cols
