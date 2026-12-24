@@ -1,1 +1,1 @@
-cHN5Y29wZ1tiaW5hcnldPj0zLjIsPDQK
+psycopg[binary]>=3.2,<4
