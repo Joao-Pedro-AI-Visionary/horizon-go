@@ -1,1 +1,139 @@
-IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJUZW1wb3JhcnkgSG9yaXpvbiBleHBvcnQgc2VydmljZSAocnVucyBvbiBSZW5kZXIsIG5leHQgdG8gTmVvbikuCgpTZXJ2ZXMgdGhlIGZ1bGwgZGF0YWJhc2UgY29udGVudCBhcyBKU09OIGxpbmVzIHNvIHRoZSBtaWdyYXRpb24gY2FuCnB1bGwgaXQgb3ZlciBIVFRQUzoKICBHRVQgL2hlYWx0aHogICAgICAgICAgICAgICAgIC0+IHsib2siOiB0cnVlfSAgICAgICAgICAgIChubyBhdXRoKQogIEdFVCAvdGFibGVzICAgICAgICAgICAgICAgICAgLT4gW3tzY2hlbWEsIHRhYmxlLCByb3dzfV0gKGF1dGgpCiAgR0VUIC9jb2x1bW5zP3NjaGVtYT08cz4gICAgICAtPiBjb2x1bW4gbWV0YWRhdGEgICAgICAgICAgKGF1dGgpCiAgR0VUIC9leHBvcnQ/dGFibGU9PHMudD4gICAgICAtPiBvbmUgcm93X3RvX2pzb24gcGVyIGxpbmUgKGF1dGgpCgpBdXRoOiBoZWFkZXIgWC1FeHBvcnQtVG9rZW4gbXVzdCBtYXRjaCBlbnYgRVhQT1JUX1RPS0VOLgpUaGUgZGF0YWJhc2UgaXMgcmVhY2hlZCB2aWEgZW52IERBVEFCQVNFX1VSTC4gUmVhZC1vbmx5IHNlc3Npb24uCiIiIgppbXBvcnQgaG1hYwppbXBvcnQganNvbgppbXBvcnQgb3MKZnJvbSBodHRwLnNlcnZlciBpbXBvcnQgQmFzZUhUVFBSZXF1ZXN0SGFuZGxlciwgVGhyZWFkaW5nSFRUUFNlcnZlcgpmcm9tIHVybGxpYi5wYXJzZSBpbXBvcnQgdXJscGFyc2UsIHBhcnNlX3FzCgppbXBvcnQgcHN5Y29wZwoKVE9LRU4gPSBvcy5lbnZpcm9uLmdldCgiRVhQT1JUX1RPS0VOIiwgIiIpCkRTTiA9IG9zLmVudmlyb24uZ2V0KCJEQVRBQkFTRV9VUkwiLCAiIikKClNDSEVNQVMgPSAoInB1YmxpYyIsICJiYWNrdXBfMjAyNjExMTRfZW5nYWdlbWVudCIpCgoKZGVmIGNvbm5lY3QoKToKICAgIGNvbm4gPSBwc3ljb3BnLmNvbm5lY3QoRFNOLCBjb25uZWN0X3RpbWVvdXQ9MzApCiAgICBjb25uLmV4ZWN1dGUoIlNFVCBTRVNTSU9OIENIQVJBQ1RFUklTVElDUyBBUyBUUkFOU0FDVElPTiBSRUFEIE9OTFkiKQogICAgcmV0dXJuIGNvbm4KCgpkZWYgbGlzdF90YWJsZXMoY29ubik6CiAgICBvdXQgPSBbXQogICAgd2l0aCBjb25uLmN1cnNvcigpIGFzIGN1cjoKICAgICAgICBjdXIuZXhlY3V0ZSgKICAgICAgICAgICAgIlNFTEVDVCB0YWJsZV9zY2hlbWEsIHRhYmxlX25hbWUgRlJPTSBpbmZvcm1hdGlvbl9zY2hlbWEudGFibGVzICIKICAgICAgICAgICAgIldIRVJFIHRhYmxlX3NjaGVtYSA9IEFOWSglcykgQU5EIHRhYmxlX3R5cGUgPSAnQkFTRSBUQUJMRScgIgogICAgICAgICAgICAiT1JERVIgQlkgdGFibGVfc2NoZW1hLCB0YWJsZV9uYW1lIiwKICAgICAgICAgICAgKGxpc3QoU0NIRU1BUyksKSwKICAgICAgICApCiAgICAgICAgdGFibGVzID0gY3VyLmZldGNoYWxsKCkKICAgICAgICBmb3Igc2NoZW1hLCB0YWJsZSBpbiB0YWJsZXM6CiAgICAgICAgICAgIGN1ci5leGVjdXRlKGYnU0VMRUNUIGNvdW50KCopIEZST00gIntzY2hlbWF9Ii4ie3RhYmxlfSInKQogICAgICAgICAgICBvdXQuYXBwZW5kKHsic2NoZW1hIjogc2NoZW1hLCAidGFibGUiOiB0YWJsZSwgInJvd3MiOiBjdXIuZmV0Y2hvbmUoKVswXX0pCiAgICByZXR1cm4gb3V0CgoKZGVmIGxpc3RfY29sdW1ucyhjb25uLCBzY2hlbWEpOgogICAgd2l0aCBjb25uLmN1cnNvcigpIGFzIGN1cjoKICAgICAgICBjdXIuZXhlY3V0ZSgKICAgICAgICAgICAgIlNFTEVDVCB0YWJsZV9uYW1lLCBjb2x1bW5fbmFtZSwgb3JkaW5hbF9wb3NpdGlvbiwgIgogICAgICAgICAgICAicGdfY2F0YWxvZy5mb3JtYXRfdHlwZShhLmF0dHR5cGlkLCBhLmF0dHR5cG1vZCkgQVMgdHlwZSwgIgogICAgICAgICAgICAiYy5pc19udWxsYWJsZSAiCiAgICAgICAgICAgICJGUk9NIGluZm9ybWF0aW9uX3NjaGVtYS5jb2x1bW5zIGMgIgogICAgICAgICAgICAiSk9JTiBwZ19jYXRhbG9nLnBnX2F0dHJpYnV0ZSBhICIKICAgICAgICAgICAgIiAgT04gYS5hdHRuYW1lID0gYy5jb2x1bW5fbmFtZSAiCiAgICAgICAgICAgICJKT0lOIHBnX2NhdGFsb2cucGdfY2xhc3MgY2xzIE9OIGNscy5yZWxuYW1lID0gYy50YWJsZV9uYW1lICIKICAgICAgICAgICAgIkpPSU4gcGdfY2F0YWxvZy5wZ19uYW1lc3BhY2UgbnNwICIKICAgICAgICAgICAgIiAgT04gbnNwLm9pZCA9IGNscy5yZWxuYW1lc3BhY2UgQU5EIG5zcC5uc3BuYW1lID0gYy50YWJsZV9zY2hlbWEgIgogICAgICAgICAgICAiV0hFUkUgYy50YWJsZV9zY2hlbWEgPSAlcyBPUkRFUiBCWSB0YWJsZV9uYW1lLCBvcmRpbmFsX3Bvc2l0aW9uIiwKICAgICAgICAgICAgKHNjaGVtYSwpLAogICAgICAgICkKICAgICAgICBjb2xzID0gWwogICAgICAgICAgICB7InRhYmxlIjogclswXSwgImNvbHVtbiI6IHJbMV0sICJwb3NpdGlvbiI6IHJbMl0sICJ0eXBlIjogclszXSwgIm51bGxhYmxlIjogcls0XX0KICAgICAgICAgICAgZm9yIHIgaW4gY3VyLmZldGNoYWxsKCkKICAgICAgICBdCiAgICByZXR1cm4gY29scwoKCmNsYXNzIEhhbmRsZXIoQmFzZUhUVFBSZXF1ZXN0SGFuZGxlcik6CiAgICBkZWYgbG9nX21lc3NhZ2Uoc2VsZiwgKmFyZ3MpOgogICAgICAgIHBhc3MKCiAgICBkZWYgX2pzb24oc2VsZiwgY29kZSwgcGF5bG9hZCk6CiAgICAgICAgYm9keSA9IGpzb24uZHVtcHMocGF5bG9hZCkuZW5jb2RlKCkKICAgICAgICBzZWxmLnNlbmRfcmVzcG9uc2UoY29kZSkKICAgICAgICBzZWxmLnNlbmRfaGVhZGVyKCJDb250ZW50LVR5cGUiLCAiYXBwbGljYXRpb24vanNvbiIpCiAgICAgICAgc2VsZi5zZW5kX2hlYWRlcigiQ29udGVudC1MZW5ndGgiLCBzdHIobGVuKGJvZHkpKSkKICAgICAgICBzZWxmLmVuZF9oZWFkZXJzKCkKICAgICAgICBzZWxmLndmaWxlLndyaXRlKGJvZHkpCgogICAgZGVmIF9hdXRoZWQoc2VsZik6CiAgICAgICAgZ2l2ZW4gPSBzZWxmLmhlYWRlcnMuZ2V0KCJYLUV4cG9ydC1Ub2tlbiIsICIiKQogICAgICAgIHJldHVybiBib29sKFRPS0VOKSBhbmQgaG1hYy5jb21wYXJlX2RpZ2VzdChnaXZlbiwgVE9LRU4pCgogICAgZGVmIGRvX0dFVChzZWxmKToKICAgICAgICB1cmwgPSB1cmxwYXJzZShzZWxmLnBhdGgpCiAgICAgICAgaWYgdXJsLnBhdGggPT0gIi9oZWFsdGh6IjoKICAgICAgICAgICAgcmV0dXJuIHNlbGYuX2pzb24oMjAwLCB7Im9rIjogVHJ1ZX0pCiAgICAgICAgaWYgbm90IHNlbGYuX2F1dGhlZCgpOgogICAgICAgICAgICByZXR1cm4gc2VsZi5fanNvbig0MDEsIHsiZXJyb3IiOiAidW5hdXRob3JpemVkIn0pCiAgICAgICAgcXMgPSBwYXJzZV9xcyh1cmwucXVlcnkpCiAgICAgICAgdHJ5OgogICAgICAgICAgICBpZiB1cmwucGF0aCA9PSAiL3RhYmxlcyI6CiAgICAgICAgICAgICAgICB3aXRoIGNvbm5lY3QoKSBhcyBjb25uOgogICAgICAgICAgICAgICAgICAgIHJldHVybiBzZWxmLl9qc29uKDIwMCwgbGlzdF90YWJsZXMoY29ubikpCiAgICAgICAgICAgIGlmIHVybC5wYXRoID09ICIvY29sdW1ucyI6CiAgICAgICAgICAgICAgICBzY2hlbWEgPSAocXMuZ2V0KCJzY2hlbWEiKSBvciBbInB1YmxpYyJdKVswXQogICAgICAgICAgICAgICAgaWYgc2NoZW1hIG5vdCBpbiBTQ0hFTUFTOgogICAgICAgICAgICAgICAgICAgIHJldHVybiBzZWxmLl9qc29uKDQwMCwgeyJlcnJvciI6ICJiYWQgc2NoZW1hIn0pCiAgICAgICAgICAgICAgICB3aXRoIGNvbm5lY3QoKSBhcyBjb25uOgogICAgICAgICAgICAgICAgICAgIHJldHVybiBzZWxmLl9qc29uKDIwMCwgbGlzdF9jb2x1bW5zKGNvbm4sIHNjaGVtYSkpCiAgICAgICAgICAgIGlmIHVybC5wYXRoID09ICIvZXhwb3J0IjoKICAgICAgICAgICAgICAgIGZ1bGwgPSAocXMuZ2V0KCJ0YWJsZSIpIG9yIFsiIl0pWzBdCiAgICAgICAgICAgICAgICBpZiAiLiIgbm90IGluIGZ1bGw6CiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIHNlbGYuX2pzb24oNDAwLCB7ImVycm9yIjogInRhYmxlIG11c3QgYmUgc2NoZW1hLm5hbWUifSkKICAgICAgICAgICAgICAgIHNjaGVtYSwgdGFibGUgPSBmdWxsLnNwbGl0KCIuIiwgMSkKICAgICAgICAgICAgICAgIGlmIHNjaGVtYSBub3QgaW4gU0NIRU1BUzoKICAgICAgICAgICAgICAgICAgICByZXR1cm4gc2VsZi5fanNvbig0MDAsIHsiZXJyb3IiOiAiYmFkIHNjaGVtYSJ9KQogICAgICAgICAgICAgICAgd2l0aCBjb25uZWN0KCkgYXMgY29ubjoKICAgICAgICAgICAgICAgICAgICB3aXRoIGNvbm4uY3Vyc29yKCkgYXMgY3VyOgogICAgICAgICAgICAgICAgICAgICAgICBjdXIuZXhlY3V0ZSgKICAgICAgICAgICAgICAgICAgICAgICAgICAgICJTRUxFQ1QgdGFibGVfbmFtZSBGUk9NIGluZm9ybWF0aW9uX3NjaGVtYS50YWJsZXMgIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgIldIRVJFIHRhYmxlX3NjaGVtYSA9ICVzIEFORCB0YWJsZV9uYW1lID0gJXMiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgKHNjaGVtYSwgdGFibGUpLAogICAgICAgICAgICAgICAgICAgICAgICApCiAgICAgICAgICAgICAgICAgICAgICAgIGlmIG5vdCBjdXIuZmV0Y2hvbmUoKToKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHJldHVybiBzZWxmLl9qc29uKDQwNCwgeyJlcnJvciI6ICJubyBzdWNoIHRhYmxlIn0pCiAgICAgICAgICAgICAgICAgICAgc2VsZi5zZW5kX3Jlc3BvbnNlKDIwMCkKICAgICAgICAgICAgICAgICAgICBzZWxmLnNlbmRfaGVhZGVyKCJDb250ZW50LVR5cGUiLCAiYXBwbGljYXRpb24veC1uZGpzb24iKQogICAgICAgICAgICAgICAgICAgIHNlbGYuZW5kX2hlYWRlcnMoKQogICAgICAgICAgICAgICAgICAgIHdpdGggY29ubi5jdXJzb3IobmFtZT0iZXhwb3J0X2N1ciIpIGFzIGN1cjoKICAgICAgICAgICAgICAgICAgICAgICAgY3VyLml0ZXJzaXplID0gMjAwCiAgICAgICAgICAgICAgICAgICAgICAgIGN1ci5leGVjdXRlKAogICAgICAgICAgICAgICAgICAgICAgICAgICAgZidTRUxFQ1Qgcm93X3RvX2pzb24odCk6OnRleHQgRlJPTSAoU0VMRUNUICogRlJPTSAie3NjaGVtYX0iLiJ7dGFibGV9IikgdCcKICAgICAgICAgICAgICAgICAgICAgICAgKQogICAgICAgICAgICAgICAgICAgICAgICBmb3IgKGxpbmUsKSBpbiBjdXI6CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBzZWxmLndmaWxlLndyaXRlKGxpbmUuZW5jb2RlKCkgKyBiIlxuIikKICAgICAgICAgICAgICAgICAgICByZXR1cm4KICAgICAgICAgICAgcmV0dXJuIHNlbGYuX2pzb24oNDA0LCB7ImVycm9yIjogIm5vdCBmb3VuZCJ9KQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOiAgIyBrZWVwIGludGVybmFscyBvdXQgb2YgdGhlIHJlc3BvbnNlCiAgICAgICAgICAgIHJldHVybiBzZWxmLl9qc29uKDUwMCwgeyJlcnJvciI6IHR5cGUoZXhjKS5fX25hbWVfX30pCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHBvcnQgPSBpbnQob3MuZW52aXJvbi5nZXQoIlBPUlQiLCAiMTAwMDAiKSkKICAgIFRocmVhZGluZ0hUVFBTZXJ2ZXIoKCIwLjAuMC4wIiwgcG9ydCksIEhhbmRsZXIpLnNlcnZlX2ZvcmV2ZXIoKQo=
+#!/usr/bin/env python3
+"""Temporary Horizon export service (runs on Render, next to Neon).
+
+Serves the full database content as JSON lines so the migration can
+pull it over HTTPS:
+  GET /healthz                 -> {"ok": true}            (no auth)
+  GET /tables                  -> [{schema, table, rows}] (auth)
+  GET /columns?schema=<s>      -> column metadata          (auth)
+  GET /export?table=<s.t>      -> one row_to_json per line (auth)
+
+Auth: header X-Export-Token must match env EXPORT_TOKEN.
+The database is reached via env DATABASE_URL. Read-only session.
+"""
+import hmac
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+import psycopg
+
+TOKEN = os.environ.get("EXPORT_TOKEN", "")
+DSN = os.environ.get("DATABASE_URL", "")
+
+SCHEMAS = ("public", "backup_20261114_engagement")
+
+
+def connect():
+    conn = psycopg.connect(DSN, connect_timeout=30)
+    conn.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+    return conn
+
+
+def list_tables(conn):
+    out = []
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT table_schema, table_name FROM information_schema.tables "
+            "WHERE table_schema = ANY(%s) AND table_type = 'BASE TABLE' "
+            "ORDER BY table_schema, table_name",
+            (list(SCHEMAS),),
+        )
+        tables = cur.fetchall()
+        for schema, table in tables:
+            cur.execute(f'SELECT count(*) FROM "{schema}"."{table}"')
+            out.append({"schema": schema, "table": table, "rows": cur.fetchone()[0]})
+    return out
+
+
+def list_columns(conn, schema):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT table_name, column_name, ordinal_position, "
+            "pg_catalog.format_type(a.atttypid, a.atttypmod) AS type, "
+            "c.is_nullable "
+            "FROM information_schema.columns c "
+            "JOIN pg_catalog.pg_attribute a "
+            "  ON a.attname = c.column_name "
+            "JOIN pg_catalog.pg_class cls ON cls.relname = c.table_name "
+            "JOIN pg_catalog.pg_namespace nsp "
+            "  ON nsp.oid = cls.relnamespace AND nsp.nspname = c.table_schema "
+            "WHERE c.table_schema = %s ORDER BY table_name, ordinal_position",
+            (schema,),
+        )
+        cols = [
+            {"table": r[0], "column": r[1], "position": r[2], "type": r[3], "nullable": r[4]}
+            for r in cur.fetchall()
+        ]
+    return cols
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _json(self, code, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authed(self):
+        given = self.headers.get("X-Export-Token", "")
+        return bool(TOKEN) and hmac.compare_digest(given, TOKEN)
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/healthz":
+            return self._json(200, {"ok": True})
+        if not self._authed():
+            return self._json(401, {"error": "unauthorized"})
+        qs = parse_qs(url.query)
+        try:
+            if url.path == "/tables":
+                with connect() as conn:
+                    return self._json(200, list_tables(conn))
+            if url.path == "/columns":
+                schema = (qs.get("schema") or ["public"])[0]
+                if schema not in SCHEMAS:
+                    return self._json(400, {"error": "bad schema"})
+                with connect() as conn:
+                    return self._json(200, list_columns(conn, schema))
+            if url.path == "/export":
+                full = (qs.get("table") or [""])[0]
+                if "." not in full:
+                    return self._json(400, {"error": "table must be schema.name"})
+                schema, table = full.split(".", 1)
+                if schema not in SCHEMAS:
+                    return self._json(400, {"error": "bad schema"})
+                with connect() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT table_name FROM information_schema.tables "
+                            "WHERE table_schema = %s AND table_name = %s",
+                            (schema, table),
+                        )
+                        if not cur.fetchone():
+                            return self._json(404, {"error": "no such table"})
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.end_headers()
+                    with conn.cursor(name="export_cur") as cur:
+                        cur.itersize = 200
+                        cur.execute(
+                            f'SELECT row_to_json(t)::text FROM (SELECT * FROM "{schema}"."{table}") t'
+                        )
+                        for (line,) in cur:
+                            self.wfile.write(line.encode() + b"\n")
+                    return
+            return self._json(404, {"error": "not found"})
+        except Exception as exc:  # keep internals out of the response
+            return self._json(500, {"error": type(exc).__name__})
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "10000"))
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
