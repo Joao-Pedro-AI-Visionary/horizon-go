@@ -49,6 +49,14 @@ type Config struct {
 	ReasoningEffort string
 	Temperature     float64
 	MaxTokens       int // max_completion_tokens; 0 omits it
+	// Dialect switches for OpenAI-compatible APIs that differ from Groq.
+	// NoReasoningFormat sends reasoning_effort without reasoning_format
+	// (a Groq extension). NoJSONMode never sends response_format: the
+	// callers' parsers already extract the JSON object from plain text.
+	// LegacyMaxTokens sends MaxTokens as max_tokens.
+	NoReasoningFormat bool
+	NoJSONMode        bool
+	LegacyMaxTokens   bool
 	// MinTokens: when x-ratelimit-remaining-tokens drops below it, the next
 	// call waits for x-ratelimit-reset-tokens. 0 disables.
 	MinTokens int
@@ -131,6 +139,7 @@ type chatRequest struct {
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 	ReasoningFormat string          `json:"reasoning_format,omitempty"`
 	MaxTokens       int             `json:"max_completion_tokens,omitempty"`
+	LegacyMaxTokens int             `json:"max_tokens,omitempty"`
 }
 
 type chatResponse struct {
@@ -146,13 +155,20 @@ type chatResponse struct {
 
 // Chat sends one non-streaming completion.
 func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) {
-	body := chatRequest{Model: c.cfg.Model, Temperature: c.cfg.Temperature, MaxTokens: c.cfg.MaxTokens}
-	if req.JSON {
+	body := chatRequest{Model: c.cfg.Model, Temperature: c.cfg.Temperature}
+	if c.cfg.LegacyMaxTokens {
+		body.LegacyMaxTokens = c.cfg.MaxTokens
+	} else {
+		body.MaxTokens = c.cfg.MaxTokens
+	}
+	if req.JSON && !c.cfg.NoJSONMode {
 		body.ResponseFormat = &responseFormat{Type: "json_object"}
 	}
 	if c.cfg.ReasoningEffort != "" {
 		body.ReasoningEffort = c.cfg.ReasoningEffort
-		body.ReasoningFormat = "hidden"
+		if !c.cfg.NoReasoningFormat {
+			body.ReasoningFormat = "hidden"
+		}
 	}
 	if req.System != "" {
 		body.Messages = append(body.Messages, message{Role: "system", Content: req.System})
@@ -179,7 +195,7 @@ func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) 
 			if c.cfg.Limiter == nil {
 				// No shared limiter: wait here, bounded.
 				if wait > ratelimit.DefaultMaxWait {
-					return "", &ratelimit.LimitedError{Provider: c.cfg.Name, Until: time.Now().Add(wait)}
+					return "", retry.Permanent(&ratelimit.LimitedError{Provider: c.cfg.Name, Until: time.Now().Add(wait)})
 				}
 				if err := sleep(ctx, wait); err != nil {
 					return "", err
@@ -217,6 +233,12 @@ func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) 
 
 func (c *Chat) do(ctx context.Context, data []byte) (int, http.Header, []byte, error) {
 	if err := c.cfg.Limiter.Wait(ctx); err != nil {
+		if IsLimited(err) {
+			// A block longer than MaxWait (a spent daily quota) cannot be
+			// fixed by the caller's short retry backoff: fail at once and
+			// let the scorer pause its queue until the block ends.
+			return 0, nil, nil, retry.Permanent(err)
+		}
 		return 0, nil, nil, err
 	}
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.BaseURL+"/chat/completions", bytes.NewReader(data))
@@ -253,12 +275,33 @@ func (c *Chat) trackBudget(h http.Header) {
 	}
 }
 
+// StatusError is a non-200 answer. Codes 413 and 422 mean the request of
+// this one item was refused (too large, unprocessable content): errors.Is matches
+// ports.ErrItemRejected, so the scorer spends the item's attempt instead of
+// pausing the whole queue as for an outage. A generic 400 is not one: it is
+// usually refused for every item (unknown parameter, retired model), so it
+// pauses the queue and raises the alert instead of failing the backlog.
+type StatusError struct {
+	Provider string
+	Code     int
+	Body     string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s chat: status %d: %s", e.Provider, e.Code, e.Body)
+}
+
+func (e *StatusError) Is(target error) bool {
+	return target == ports.ErrItemRejected &&
+		(e.Code == http.StatusRequestEntityTooLarge || e.Code == http.StatusUnprocessableEntity)
+}
+
 func (c *Chat) statusErr(status int, raw []byte) error {
 	msg := strings.TrimSpace(string(raw))
 	if len(msg) > 500 {
 		msg = msg[:500]
 	}
-	err := fmt.Errorf("%s chat: status %d: %s", c.cfg.Name, status, msg)
+	err := error(&StatusError{Provider: c.cfg.Name, Code: status, Body: msg})
 	// 4xx (bad key, unknown model, bad request) will not fix itself; 408/429/5xx may.
 	if status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests {
 		return retry.Permanent(err)

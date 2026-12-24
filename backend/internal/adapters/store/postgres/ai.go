@@ -99,7 +99,16 @@ func (r AIRepo) IDByURLHash(ctx context.Context, hash string) (int64, error) {
 
 // PendingScore lists items without a score that still have attempts left.
 func (r AIRepo) PendingScore(ctx context.Context, maxAttempts, limit int) ([]int64, error) {
-	return r.ids(ctx, `SELECT id FROM items WHERE status = 'raw' AND score IS NULL AND score_attempts < $1 ORDER BY id LIMIT $2`, maxAttempts, limit)
+	// Newest first: when the model's quota cannot keep up, the backlog waits
+	// and the feed keeps getting today's items (FIFO froze it on 19-20/12/2026).
+	return r.ids(ctx, `SELECT id FROM items WHERE status = 'raw' AND score IS NULL AND score_attempts < $1 ORDER BY id DESC LIMIT $2`, maxAttempts, limit)
+}
+
+// CountPendingScore counts the items PendingScore would list.
+func (r AIRepo) CountPendingScore(ctx context.Context, maxAttempts int) (int, error) {
+	var n int
+	err := r.DB.QueryRow(ctx, `SELECT count(*) FROM items WHERE status = 'raw' AND score IS NULL AND score_attempts < $1`, maxAttempts).Scan(&n)
+	return n, err
 }
 
 // PendingScoreRows lists unscored items with the fields an external fallback

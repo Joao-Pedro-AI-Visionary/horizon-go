@@ -56,6 +56,15 @@ type LLM interface {
 // embedding" instead of failing: the item is scored but not deduplicated.
 var ErrEmbeddingUnavailable = errors.New("embedding unavailable")
 
+// ErrItemRejected is matched (errors.Is) by an LLM error saying the request
+// of this one item was refused (too large, invalid content), as opposed to an
+// outage of the provider. The scorer spends an attempt of the item instead of
+// pausing its whole queue.
+var ErrItemRejected = errors.New("model rejected the request for this item")
+
+// IsItemRejected reports whether err refuses one item only.
+func IsItemRejected(err error) bool { return errors.Is(err, ErrItemRejected) }
+
 // Embedder turns texts into vectors (one per input, same order).
 type Embedder interface {
 	Model() string

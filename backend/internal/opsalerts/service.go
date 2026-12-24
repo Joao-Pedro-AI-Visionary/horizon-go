@@ -281,6 +281,8 @@ func JobDisplayName(job string) string {
 		return "Coleta"
 	case "cleanup":
 		return "Limpeza"
+	case "scoring":
+		return "Pontuação"
 	default:
 		return job
 	}

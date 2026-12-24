@@ -82,3 +82,56 @@ func TestCollectInterval(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildFallback(t *testing.T) {
+	cf := map[string]string{"LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk", "CF_ACCOUNT_ID": "acc", "CF_API_TOKEN": "tok"}
+	with := func(extra map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range cf {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	// Production (Groq + Cloudflare credentials already set): the Workers AI
+	// fallback turns on by itself, with no new key.
+	fb, err := buildFallback(envOf(cf), nil)
+	if err != nil || fb == nil || fb.Model() != cloudflareFallbackModel {
+		t.Fatalf("auto fallback = %v, %v", fb, err)
+	}
+	if _, ok := fb.(*openai.Chat); !ok {
+		t.Errorf("fallback is %T", fb)
+	}
+	fb, err = buildFallback(envOf(with(map[string]string{"LLM_FALLBACK_MODEL": "@cf/meta/llama-3.1-8b-instruct"})), nil)
+	if err != nil || fb.Model() != "@cf/meta/llama-3.1-8b-instruct" {
+		t.Errorf("model override = %v, %v", fb, err)
+	}
+	for name, env := range map[string]map[string]string{
+		"disabled":          with(map[string]string{"LLM_FALLBACK_PROVIDER": "none"}),
+		"local ollama":      {"CF_ACCOUNT_ID": "acc", "CF_API_TOKEN": "tok"},
+		"no cf credentials": {"LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk"},
+	} {
+		if fb, err := buildFallback(envOf(env), nil); err != nil || fb != nil {
+			t.Errorf("%s: fallback = %v, %v; want none", name, fb, err)
+		}
+	}
+	for name, env := range map[string]map[string]string{
+		"explicit without creds": {"LLM_PROVIDER": "groq", "LLM_FALLBACK_PROVIDER": "cloudflare"},
+		"unknown":                with(map[string]string{"LLM_FALLBACK_PROVIDER": "nope"}),
+	} {
+		if _, err := buildFallback(envOf(env), nil); err == nil || !strings.Contains(err.Error(), "LLM_FALLBACK_PROVIDER") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestFallbackDailyCalls(t *testing.T) {
+	if got := fallbackDailyCalls(envOf(nil)); got != cloudflareFallbackDailyCalls {
+		t.Errorf("default = %d", got)
+	}
+	if got := fallbackDailyCalls(envOf(map[string]string{"LLM_FALLBACK_DAILY_CALLS": "40"})); got != 40 {
+		t.Errorf("override = %d", got)
+	}
+}
