@@ -1,0 +1,54 @@
+name: migrate-neon-to-supabase
+
+on:
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wget gnupg lsb-release > /dev/null
+          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          pg_dump --version
+      - name: Source counts (Neon)
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          echo "== SOURCE (Neon) =="
+          psql "$NEON_DATABASE_URL" -Atc "SELECT 'items=' || count(*) FROM items;"
+          psql "$NEON_DATABASE_URL" -Atc "SELECT 'sources=' || count(*) FROM sources;"
+          psql "$NEON_DATABASE_URL" -Atc "SELECT 'clusters=' || count(*) FROM clusters;"
+          psql "$NEON_DATABASE_URL" -Atc "SELECT 'goose_version=' || version_id FROM goose_db_version WHERE is_applied ORDER BY id DESC LIMIT 1;"
+      - name: Dump from Neon
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          pg_dump "$NEON_DATABASE_URL" -Fc --no-owner --no-privileges -f /tmp/horizon.pgdump
+          ls -la /tmp/horizon.pgdump
+      - name: Restore into Supabase
+        env:
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+        run: |
+          pg_restore --no-owner --no-privileges -d "$SUPABASE_DATABASE_URL" /tmp/horizon.pgdump 2>&1 | tee /tmp/restore.log || true
+          echo "restore log lines: $(wc -l < /tmp/restore.log)"
+          grep -i "error" /tmp/restore.log | head -40 || true
+        
+      - name: Target counts (Supabase) and comparison
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+        run: |
+          echo "== TARGET (Supabase) =="
+          T_ITEMS=$(psql "$SUPABASE_DATABASE_URL" -Atc "SELECT count(*) FROM items;")
+          T_SOURCES=$(psql "$SUPABASE_DATABASE_URL" -Atc "SELECT count(*) FROM sources;")
+          T_CLUSTERS=$(psql "$SUPABASE_DATABASE_URL" -Atc "SELECT count(*) FROM clusters;")
+          T_GOOSE=$(psql "$SUPABASE_DATABASE_URL" -Atc "SELECT version_id FROM goose_db_version WHERE is_applied ORDER BY id DESC LIMIT 1;")
+          echo "items=$T_ITEMS sources=$T_SOURCES clusters=$T_CLUSTERS goose_version=$T_GOOSE"
+          if [ "$T_ITEMS" -ge 1000 ]; then echo "TARGET_OK"; else echo "TARGET_SUSPECT items=$T_ITEMS"; exit 1; fi
