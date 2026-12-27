@@ -98,30 +98,35 @@ func retryAfter(h http.Header) time.Duration {
 	return 0
 }
 
-// get fetches the feed, retrying 429 and 502/503/504 with backoff
-// (Retry-After when the server sends one).
-func (s *Source) get(ctx context.Context) (*http.Response, error) {
+// get fetches the feed, retrying network errors, 429 and 502/503/504 with
+// backoff (Retry-After when the server sends one).
+func (s *Source) get(ctx context.Context, attempts int) (*http.Response, error) {
 	var last error
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	for attempt := 1; attempt <= attempts; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.cfg.URL, nil)
 		if err != nil {
 			return nil, err
 		}
 		req.Header.Set("User-Agent", userAgent)
 		req.Header.Set("Accept", "application/atom+xml, application/rss+xml, application/xml;q=0.9, */*;q=0.8")
+		var wait time.Duration
 		resp, err := s.client.Do(req)
 		if err != nil {
-			return nil, err
+			last = err
+			if ctx.Err() != nil || attempt == attempts {
+				break
+			}
+		} else {
+			if resp.StatusCode == http.StatusOK {
+				return resp, nil
+			}
+			resp.Body.Close()
+			last = fmt.Errorf("rss GET %s: status %d", s.cfg.URL, resp.StatusCode)
+			if !retryable(resp.StatusCode) || attempt == attempts {
+				break
+			}
+			wait = retryAfter(resp.Header)
 		}
-		if resp.StatusCode == http.StatusOK {
-			return resp, nil
-		}
-		resp.Body.Close()
-		last = fmt.Errorf("rss GET %s: status %d", s.cfg.URL, resp.StatusCode)
-		if !retryable(resp.StatusCode) || attempt == maxAttempts {
-			break
-		}
-		wait := retryAfter(resp.Header)
 		if wait == 0 {
 			wait = RetryBase << (attempt - 1)
 		}
@@ -139,7 +144,14 @@ func (s *Source) Fetch(ctx context.Context, since time.Time) ([]domain.Item, err
 	if err := s.cfg.Validate(); err != nil {
 		return nil, err
 	}
-	resp, err := s.get(ctx)
+	if searchURL, ok := hnSearch(s.cfg.URL, since); ok {
+		return s.fetchHN(ctx, since, searchURL)
+	}
+	return s.fetchFeed(ctx, since, maxAttempts)
+}
+
+func (s *Source) fetchFeed(ctx context.Context, since time.Time, attempts int) ([]domain.Item, error) {
+	resp, err := s.get(ctx, attempts)
 	if err != nil {
 		return nil, err
 	}
@@ -192,9 +204,14 @@ func (s *Source) Fetch(ctx context.Context, since time.Time) ([]domain.Item, err
 			FetchedAt:   fetchedAt,
 		})
 	}
+	return s.newest(items), nil
+}
+
+// newest keeps the Limit newest items (all of them without a limit).
+func (s *Source) newest(items []domain.Item) []domain.Item {
 	if s.cfg.Limit > 0 && len(items) > s.cfg.Limit {
 		sort.SliceStable(items, func(i, j int) bool { return items[i].PublishedAt.After(items[j].PublishedAt) })
 		items = items[:s.cfg.Limit]
 	}
-	return items, nil
+	return items
 }
