@@ -76,7 +76,7 @@ erro nem retry. `EMBED_PROVIDER=none` faz o mesmo de forma permanente.
 
 ## 4. Render (backend)
 
-1. Crie a conta em <https://render.com> e conecte o GitHub.
+1. Crie a conta em <https://render.com> e conecte o GitHub. O app do Render no GitHub precisa ter acesso a este repositório (GitHub > Settings > Applications > Render > Configure); sem isso o serviço até publica pelo Manual Deploy, mas não a cada commit na `main`.
 2. Vá em **New → Blueprint**, escolha o repositório `horizon-go` e o Render lê
    o `render.yaml`: um web service Docker `horizon-api`, plano free, região
    virginia, health check em `/healthz`.
@@ -122,6 +122,7 @@ Como funciona:
 - **Sem duplicidade entre instâncias**: cada tipo de job usa um advisory lock dedicado de sessão no Postgres (`pg_try_advisory_lock`) sobre conexão própria, além do estado persistido na tabela `scheduler_state` (`installed_at`, `last_slot_at`, `last_run_at`, `last_success_at`). Coleta e limpeza nunca rodam no mesmo tick.
 - **Comportamento quando o Render dorme**: nenhum código executa enquanto a instância está hibernada. Assim que a API acorda — por qualquer acesso (abertura do dashboard, push do radar do X, disparo manual ou ping externo em `GET /healthz`) — o **catch-up no boot** verifica `scheduler_state` e executa sequencialmente os slots vencidos ainda não concluídos, respeitando `COLLECT_COOLDOWN=10m` (inclusive após chamadas manuais a `POST /api/pipeline/run`, cujo timestamp também é persistido). `COLLECT_WINDOW=16h` cobre o intervalo entre 16:30 e 07:30.
 - **Ping externo opcional**: se você quiser garantir que os horários de 07:30, 16:30 ou 01:00 rodem perto do minuto exato mesmo sem ninguém abrir o app, configure um monitor gratuito externo (UptimeRobot / cron-job.org) fazendo apenas `GET /healthz` após esses horários. Como não precisa de token, o ping só acorda o serviço e o catch-up interno faz o resto.
+- **Em grupos**: a coleta busca 5 fontes por vez e publica cada grupo ao terminar; se parar no meio, o que já veio fica salvo.
 - **Disparo manual**: `.github/workflows/wake-and-collect.yml` permanece no repositório sem `schedule:`, apenas com `workflow_dispatch`, para acionar uma coleta manual pelo GitHub se necessário (requer `HORIZON_API_URL` e `HORIZON_ADMIN_TOKEN`).
 
 Abrir o front acorda o serviço e dispara o catch-up caso exista coleta vencida no dia, sem gerar segunda coleta se o slot já tiver sido concluído.
