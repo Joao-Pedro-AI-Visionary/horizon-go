@@ -559,9 +559,15 @@ func (s *Server) fetchSource(w http.ResponseWriter, r *http.Request) {
 	s.collect(w, r, false, func() (app.Report, error) { return s.Collector.CollectSource(r.Context(), id, since) })
 }
 
+// manualCollectTimeout bounds a collection started from the dashboard.
+const manualCollectTimeout = 10 * time.Minute
+
 func (s *Server) runPipeline(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().Add(-s.window())
-	s.collect(w, r, true, func() (app.Report, error) { return s.Collector.Collect(r.Context(), since) })
+	// Closing the page must not stop a collection halfway.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), manualCollectTimeout)
+	defer cancel()
+	s.collect(w, r, true, func() (app.Report, error) { return s.Collector.Collect(ctx, since) })
 }
 
 func (s *Server) cleanupPipeline(w http.ResponseWriter, r *http.Request) {

@@ -29,7 +29,7 @@ const openaiCooldown = 10 * time.Minute
 //	EMBED_PROVIDER  ollama (default) | cloudflare | none (no embeddings, no semantic dedup)
 //
 //	ollama      OLLAMA_URL, LLM_MODEL, EMBED_MODEL, LLM_NUM_CTX (local dev, unchanged)
-//	groq        GROQ_API_KEY, LLM_MODEL (default openai/gpt-oss-20b), LLM_RPM (default 20)
+//	groq        GROQ_API_KEY, LLM_MODEL (default openai/gpt-oss-20b), LLM_RPM (default 8)
 //	openai      OPENAI_BASE_URL, OPENAI_API_KEY, LLM_MODEL, LLM_RPM (default unpaced)
 //	cloudflare  CF_ACCOUNT_ID, CF_API_TOKEN, EMBED_MODEL (default @cf/baai/bge-base-en-v1.5,
 //	            768 dims), EMBED_RPM (default 300); a spent daily allocation degrades
@@ -127,7 +127,7 @@ const (
 //	    no new key); none otherwise. groq needs GROQ_API_KEY and must be
 //	    asked for by name.
 //	LLM_FALLBACK_MODEL     default openai/gpt-oss-20b (groq), @cf/openai/gpt-oss-20b (cloudflare)
-//	LLM_FALLBACK_RPM       default 20 (groq), 60 (cloudflare)
+//	LLM_FALLBACK_RPM       default 8 (groq), 60 (cloudflare)
 //	LLM_FALLBACK_MAX_TOKENS default unset (groq), 2048 (cloudflare)
 //	LLM_FALLBACK_REASONING_EFFORT cloudflare only: default low; "none" omits it
 //

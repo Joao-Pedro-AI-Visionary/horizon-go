@@ -30,7 +30,7 @@ import (
 const (
 	GroqBaseURL         = "https://api.groq.com/openai/v1"
 	GroqDefaultModel    = "openai/gpt-oss-20b"
-	GroqDefaultRPM      = 20   // below the 30 RPM free limit
+	GroqDefaultRPM      = 8    // below the 10 RPM the free tier enforced in Dec 2026
 	GroqDefaultMinToken = 3000 // wait for the TPM window when fewer tokens remain
 	GroqReasoningEffort = "low"
 
@@ -158,6 +158,14 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
+// transientWait is the pause before the single retry on a provider overload
+// (tests shorten it).
+var transientWait = 3 * time.Second
+
+func overloaded(status int) bool {
+	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
+}
+
 // Chat sends one non-streaming completion.
 func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) {
 	body := chatRequest{Model: c.cfg.Model, Temperature: c.cfg.Temperature}
@@ -185,6 +193,7 @@ func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) 
 	}
 
 	var out chatResponse
+	retried := false // one retry on a provider overload
 	for attempt := 0; ; attempt++ {
 		status, hdr, raw, err := c.do(ctx, data)
 		if err != nil {
@@ -205,6 +214,13 @@ func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) 
 				if err := sleep(ctx, wait); err != nil {
 					return "", err
 				}
+			}
+			continue
+		}
+		if overloaded(status) && !retried {
+			retried = true
+			if err := sleep(ctx, transientWait); err != nil {
+				return "", err
 			}
 			continue
 		}
