@@ -62,8 +62,13 @@ type Config struct {
 	MinTokens int
 	Limiter   *ratelimit.Limiter // optional pacing (shared by all workers)
 	Retries   int                // 429s absorbed per call (default ratelimit.DefaultRetries)
-	Client    *http.Client
-	OnUsage   func(ctx context.Context, u domain.TokenUsage)
+	// Cooldown closes the limiter for this long once a call spent all its
+	// retries on 429s (a daily quota, whatever hint the body gives): the next
+	// calls fail at once, so a fallback answers without waiting on every item.
+	// 0 disables it; it needs a Limiter.
+	Cooldown time.Duration
+	Client   *http.Client
+	OnUsage  func(ctx context.Context, u domain.TokenUsage)
 }
 
 // Chat is a ports.LLM over an OpenAI-compatible API.
@@ -202,6 +207,9 @@ func (c *Chat) Chat(ctx context.Context, req ports.ChatRequest) (string, error) 
 				}
 			}
 			continue
+		}
+		if status == http.StatusTooManyRequests {
+			c.cfg.Limiter.Block(c.cfg.Cooldown)
 		}
 		if status == http.StatusBadRequest {
 			// Groq JSON mode rejects output that is not valid JSON with 400

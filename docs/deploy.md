@@ -273,7 +273,7 @@ Veja `.env.production.example`. Resumo:
 | `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | |
 | `LLM_MODEL` | `gemini-3.5-flash-lite` | |
 | `LLM_RPM` | `10` | ajuste ao limite mostrado no AI Studio |
-| `LLM_FALLBACK_PROVIDER` | `groq` | `groq` usa a `GROQ_API_KEY`; vazio = auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
+| `LLM_FALLBACK_PROVIDER` | `groq` | `groq` usa a `GROQ_API_KEY` e, se ela também falhar, o Workers AI (com as credenciais CF); vazio = auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
 | `LLM_FALLBACK_MODEL` | (vazio) | padrão: `openai/gpt-oss-20b` no Groq, `@cf/openai/gpt-oss-20b` no Workers AI |
 | `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | (vazio) | padrão: `20` / sem teto no Groq, `60` / `2048` no Workers AI |
 | `LLM_FALLBACK_REASONING_EFFORT` | (vazio) | só Workers AI: padrão `low`; `none` omite o parâmetro |

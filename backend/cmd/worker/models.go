@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jpdev/horizon-go/internal/adapters/llm/cloudflare"
 	"github.com/jpdev/horizon-go/internal/adapters/llm/ollama"
@@ -17,6 +18,10 @@ import (
 // embedDims is the size of items.embedding / clusters.centroid (vector(768),
 // migrations/00002). Every embedder must return exactly this many dimensions.
 const embedDims = 768
+
+// openaiCooldown is how long a primary with a spent quota is left alone
+// before it is tried again (the fallback answers meanwhile).
+const openaiCooldown = 10 * time.Minute
 
 // buildModels picks the chat and embedding adapters from the environment:
 //
@@ -73,12 +78,11 @@ func buildModels(env func(string) string, onUsage func(context.Context, domain.T
 		if base == "" || model == "" {
 			return nil, nil, fmt.Errorf("LLM_PROVIDER=openai needs OPENAI_BASE_URL and LLM_MODEL")
 		}
-		var lim *ratelimit.Limiter
-		if rpm := num("LLM_RPM"); rpm > 0 {
-			lim = ratelimit.NewPerMinute("openai", rpm)
-		}
+		// LLM_RPM unset = no pacing; the limiter still carries the cooldown.
+		lim := ratelimit.NewPerMinute("openai", num("LLM_RPM"))
 		llm = openai.New(openai.Config{Name: "openai", BaseURL: base, APIKey: env("OPENAI_API_KEY"), Model: model,
-			ReasoningEffort: get("LLM_REASONING_EFFORT", ""), MaxTokens: num("LLM_MAX_TOKENS"), Limiter: lim, OnUsage: onUsage})
+			ReasoningEffort: get("LLM_REASONING_EFFORT", ""), MaxTokens: num("LLM_MAX_TOKENS"), Limiter: lim,
+			Cooldown: openaiCooldown, OnUsage: onUsage})
 	default:
 		return nil, nil, fmt.Errorf("unknown LLM_PROVIDER %q (ollama, groq or openai)", p)
 	}
@@ -190,6 +194,26 @@ func buildFallback(env func(string) string, onUsage func(context.Context, domain
 		Limiter:           ratelimit.NewPerMinute("cloudflare", num("LLM_FALLBACK_RPM", cloudflareFallbackRPM)),
 		OnUsage:           onUsage,
 	}), nil
+}
+
+// buildLastResort is the model behind a Groq fallback: Workers AI with its
+// defaults, when the Cloudflare credentials are set (nil otherwise). With it,
+// scoring stops only when Gemini, Groq and Cloudflare are all unavailable.
+// LLM_FALLBACK_* overrides belong to Groq and are not applied here.
+func buildLastResort(env func(string) string, onUsage func(context.Context, domain.TokenUsage)) (ports.LLM, error) {
+	if !strings.EqualFold(strings.TrimSpace(env("LLM_FALLBACK_PROVIDER")), "groq") ||
+		strings.TrimSpace(env("CF_ACCOUNT_ID")) == "" || strings.TrimSpace(env("CF_API_TOKEN")) == "" {
+		return nil, nil
+	}
+	return buildFallback(func(k string) string {
+		switch {
+		case k == "LLM_FALLBACK_PROVIDER":
+			return "cloudflare"
+		case strings.HasPrefix(k, "LLM_FALLBACK_"):
+			return ""
+		}
+		return env(k)
+	}, onUsage)
 }
 
 // cloudflareFallbackDailyCalls caps fallback calls per UTC day. A scoring
