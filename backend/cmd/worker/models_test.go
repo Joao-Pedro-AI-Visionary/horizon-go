@@ -155,6 +155,23 @@ func TestGeminiPrimaryGroqFallback(t *testing.T) {
 	}
 }
 
+func TestBuildLastResort(t *testing.T) {
+	m := map[string]string{"LLM_PROVIDER": "openai", "LLM_FALLBACK_PROVIDER": "groq", "GROQ_API_KEY": "gsk",
+		"LLM_FALLBACK_MODEL": "some-groq-model", "CF_ACCOUNT_ID": "acc", "CF_API_TOKEN": "tok"}
+	last, err := buildLastResort(envOf(m), nil)
+	if err != nil || last == nil || last.Model() != cloudflareFallbackModel {
+		t.Fatalf("last resort = %v, %v", last, err)
+	}
+	for k, v := range map[string]string{"CF_API_TOKEN": "", "LLM_FALLBACK_PROVIDER": "cloudflare"} {
+		old := m[k]
+		m[k] = v
+		if last, err := buildLastResort(envOf(m), nil); err != nil || last != nil {
+			t.Errorf("%s=%q: last resort = %v, %v; want none", k, v, last, err)
+		}
+		m[k] = old
+	}
+}
+
 func TestFallbackDailyCalls(t *testing.T) {
 	if got := fallbackDailyCalls(envOf(nil)); got != cloudflareFallbackDailyCalls {
 		t.Errorf("default = %d", got)

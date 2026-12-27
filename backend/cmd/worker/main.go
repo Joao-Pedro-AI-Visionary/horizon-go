@@ -149,6 +149,18 @@ func newAIStages(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, bus 
 	if err != nil {
 		return nil, err
 	}
+	last, err := buildLastResort(os.Getenv, func(ctx context.Context, u domain.TokenUsage) {
+		if err := usage.Record(context.WithoutCancel(ctx), u); err != nil {
+			log.Warn("record token usage", "err", err)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	if fb != nil && last != nil {
+		log.Info("llm last resort ready", "after", fb.Model(), "model", last.Model(), "daily_calls", cloudflareFallbackDailyCalls)
+		fb = fallback.NewCapped(fb, last, log, cloudflareFallbackDailyCalls, nil)
+	}
 	primary := llm
 	var degraded func() bool
 	if fb != nil {
