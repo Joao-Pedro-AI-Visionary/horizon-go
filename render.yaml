@@ -17,7 +17,9 @@ services:
       # --- secrets (asked on creation) ---
       - key: DATABASE_URL # Neon, direct (non -pooler) endpoint, ?sslmode=require
         sync: false
-      - key: GROQ_API_KEY
+      - key: OPENAI_API_KEY # Gemini API key (OpenAI-compatible endpoint)
+        sync: false
+      - key: GROQ_API_KEY # fallback
         sync: false
       - key: CF_ACCOUNT_ID
         sync: false
@@ -45,11 +47,15 @@ services:
         value: production
       # --- models ---
       - key: LLM_PROVIDER
-        value: groq
+        value: openai # any OpenAI-compatible API; here Gemini
+      - key: OPENAI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
       - key: LLM_MODEL
-        value: openai/gpt-oss-20b
+        value: gemini-3.5-flash-lite
       - key: LLM_RPM
-        value: "20"
+        value: "10"
+      - key: LLM_FALLBACK_PROVIDER
+        value: groq # openai/gpt-oss-20b
       - key: EMBED_PROVIDER
         value: cloudflare # "none" disables embeddings (each item its own cluster)
       - key: EMBED_MODEL

@@ -127,6 +127,34 @@ func TestBuildFallback(t *testing.T) {
 	}
 }
 
+// Production: Gemini (OpenAI-compatible endpoint) scores, Groq is the reserve.
+func TestGeminiPrimaryGroqFallback(t *testing.T) {
+	m := map[string]string{
+		"LLM_PROVIDER": "openai", "OPENAI_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
+		"OPENAI_API_KEY": "key", "LLM_MODEL": "gemini-3.5-flash-lite", "EMBED_PROVIDER": "none",
+		"LLM_FALLBACK_PROVIDER": "groq", "GROQ_API_KEY": "gsk", "CF_ACCOUNT_ID": "acc", "CF_API_TOKEN": "tok",
+	}
+	llm, _, err := buildModels(envOf(m), nil)
+	if err != nil || llm.Model() != "gemini-3.5-flash-lite" {
+		t.Fatalf("primary = %v, %v", llm, err)
+	}
+	fb, err := buildFallback(envOf(m), nil)
+	if err != nil || fb == nil || fb.Model() != openai.GroqDefaultModel {
+		t.Fatalf("fallback = %v, %v", fb, err)
+	}
+	if got := fallbackDailyCalls(envOf(m)); got != 0 {
+		t.Errorf("groq daily cap = %d, want none", got)
+	}
+	delete(m, "GROQ_API_KEY")
+	if _, err := buildFallback(envOf(m), nil); err == nil || !strings.Contains(err.Error(), "GROQ_API_KEY") {
+		t.Errorf("missing key: err = %v", err)
+	}
+	m["GROQ_API_KEY"], m["LLM_PROVIDER"] = "gsk", "groq"
+	if _, err := buildFallback(envOf(m), nil); err == nil || !strings.Contains(err.Error(), "LLM_PROVIDER") {
+		t.Errorf("groq behind groq: err = %v", err)
+	}
+}
+
 func TestFallbackDailyCalls(t *testing.T) {
 	if got := fallbackDailyCalls(envOf(nil)); got != cloudflareFallbackDailyCalls {
 		t.Errorf("default = %d", got)
