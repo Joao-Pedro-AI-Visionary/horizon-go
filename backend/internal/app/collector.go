@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"sync"
 	"time"
-
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jpdev/horizon-go/internal/domain"
 	"github.com/jpdev/horizon-go/internal/ports"
@@ -18,19 +18,26 @@ import (
 // DefaultSourceTimeout bounds each source fetch.
 const DefaultSourceTimeout = 30 * time.Second
 
+// DefaultBatchSize is how many sources are fetched at the same time.
+const DefaultBatchSize = 5
+
 // Job pairs a configured source row with its adapter.
 type Job struct {
 	SourceID int64
 	Source   ports.Source
 }
 
-// Collector fans out one goroutine per source, fans results into a channel,
-// normalizes and dedups items by URL, publishes them and records a fetch_run
-// per source.
+// Collector fetches the sources in small batches. Each batch fans out one
+// goroutine per source, normalizes and dedups the items by URL, records a
+// fetch_run per source and publishes right away, so a run that stops halfway
+// keeps what it already collected and never opens every connection at once.
 type Collector struct {
 	Publisher ports.ItemPublisher
 	Runs      ports.FetchRunRepo
 	Timeout   time.Duration
+	// BatchSize is how many sources run at the same time (default
+	// DefaultBatchSize).
+	BatchSize int
 	Log       *slog.Logger
 }
 
@@ -49,7 +56,7 @@ type result struct {
 	items []domain.Item
 }
 
-// Run executes every job concurrently. A failing or slow source is recorded
+// Run executes the jobs batch by batch. A failing or slow source is recorded
 // as an error in fetch_runs and does not affect the others; a source that
 // returns a domain.SkippedError is recorded as skipped.
 func (c *Collector) Run(ctx context.Context, jobs []Job, since time.Time) (Report, error) {
@@ -63,24 +70,39 @@ func (c *Collector) Run(ctx context.Context, jobs []Job, since time.Time) (Repor
 	}
 	rep := Report{RunID: newRunID()}
 
+	size := c.BatchSize
+	if size <= 0 {
+		size = DefaultBatchSize
+	}
+	var errs []error
+	published := map[string]bool{} // URLs sent by earlier batches
+	for batch := range slices.Chunk(jobs, size) {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, fmt.Errorf("collection stopped after %d of %d sources: %w", len(rep.Sources), len(jobs), err))
+			break
+		}
+		errs = append(errs, c.runBatch(ctx, batch, since, timeout, log, &rep, published)...)
+	}
+	return rep, errors.Join(errs...)
+}
+
+// runBatch fetches one batch and publishes its items. Within the batch the
+// richest copy of a repeated URL wins; a URL already published by an earlier
+// batch is a duplicate.
+func (c *Collector) runBatch(ctx context.Context, jobs []Job, since time.Time, timeout time.Duration, log *slog.Logger,
+	rep *Report, published map[string]bool) (errs []error) {
 	results := make(chan result, len(jobs))
-	g, gctx := errgroup.WithContext(ctx)
+	var wg sync.WaitGroup
 	for _, job := range jobs {
-		g.Go(func() error {
-			results <- c.fetchOne(gctx, job, since, timeout, rep.RunID)
-			return nil
-		})
+		wg.Go(func() { results <- c.fetchOne(ctx, job, since, timeout, rep.RunID) })
 	}
 	go func() {
-		_ = g.Wait()
+		wg.Wait()
 		close(results)
 	}()
 
-	var (
-		errs  []error
-		order []string
-		byKey = map[string]domain.Item{}
-	)
+	var order []string
+	byKey := map[string]domain.Item{}
 	for res := range results {
 		if _, err := c.Runs.Insert(ctx, res.run); err != nil {
 			errs = append(errs, fmt.Errorf("save fetch_run for source %d: %w", res.run.SourceID, err))
@@ -96,30 +118,36 @@ func (c *Collector) Run(ctx context.Context, jobs []Job, since time.Time) (Repor
 				continue
 			}
 			prev, seen := byKey[it.URLHash]
-			if !seen {
+			switch {
+			case published[it.URLHash]:
+				rep.Duplicates++
+			case !seen:
 				order = append(order, it.URLHash)
 				byKey[it.URLHash] = it
-				continue
-			}
-			rep.Duplicates++
-			if len(it.Content) > len(prev.Content) {
-				byKey[it.URLHash] = it
+			default:
+				rep.Duplicates++
+				if len(it.Content) > len(prev.Content) {
+					byKey[it.URLHash] = it
+				}
 			}
 		}
+	}
+	if len(order) == 0 {
+		return errs
 	}
 
 	unique := make([]domain.Item, 0, len(order))
 	for _, k := range order {
 		unique = append(unique, byKey[k])
 	}
-	if len(unique) > 0 {
-		if err := c.Publisher.PublishRaw(ctx, rep.RunID, unique); err != nil {
-			errs = append(errs, err)
-		} else {
-			rep.Published = len(unique)
-		}
+	if err := c.Publisher.PublishRaw(ctx, rep.RunID, unique); err != nil {
+		return append(errs, err)
 	}
-	return rep, errors.Join(errs...)
+	for _, k := range order {
+		published[k] = true
+	}
+	rep.Published += len(unique)
+	return errs
 }
 
 func (c *Collector) fetchOne(ctx context.Context, job Job, since time.Time, timeout time.Duration, runID string) (res result) {

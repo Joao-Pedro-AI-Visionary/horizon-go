@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -160,5 +161,66 @@ func TestCollectorNoJobs(t *testing.T) {
 	rep, err := (&Collector{Publisher: pub, Runs: &fakeRuns{}}).Run(context.Background(), nil, time.Now())
 	if err != nil || rep.Published != 0 || len(pub.items) != 0 {
 		t.Fatalf("rep=%+v err=%v", rep, err)
+	}
+}
+
+// gaugeSource counts how many fetches run at the same time.
+type gaugeSource struct {
+	name     string
+	now, max *atomic.Int32
+	onFetch  func()
+}
+
+func (g gaugeSource) Name() string { return g.name }
+func (g gaugeSource) Fetch(context.Context, time.Time) ([]domain.Item, error) {
+	n := g.now.Add(1)
+	defer g.now.Add(-1)
+	for m := g.max.Load(); n > m && !g.max.CompareAndSwap(m, n); m = g.max.Load() {
+	}
+	if g.onFetch != nil {
+		g.onFetch()
+	}
+	time.Sleep(10 * time.Millisecond)
+	return []domain.Item{
+		{ExternalID: g.name, URL: "https://ex.com/" + g.name, Title: g.name},
+		{ExternalID: "same", URL: "https://ex.com/same", Title: "same"},
+	}, nil
+}
+
+func TestCollectorRunsInBatches(t *testing.T) {
+	pub := &fakePublisher{}
+	var now, max atomic.Int32
+	var jobs []Job
+	for i := range 7 {
+		jobs = append(jobs, Job{SourceID: int64(i), Source: gaugeSource{name: fmt.Sprint("s", i), now: &now, max: &max}})
+	}
+	rep, err := (&Collector{Publisher: pub, Runs: &fakeRuns{}, BatchSize: 3}).Run(context.Background(), jobs, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if max.Load() > 3 {
+		t.Errorf("%d sources at the same time, want at most 3", max.Load())
+	}
+	if rep.Fetched != 14 || rep.Published != 8 || rep.Duplicates != 6 || len(pub.items) != 8 || len(rep.Sources) != 7 {
+		t.Errorf("report: %+v, published %d", rep, len(pub.items))
+	}
+}
+
+func TestCollectorKeepsFinishedBatchesWhenStopped(t *testing.T) {
+	pub := &fakePublisher{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var now, max atomic.Int32
+	jobs := []Job{
+		{SourceID: 1, Source: gaugeSource{name: "a", now: &now, max: &max}},
+		{SourceID: 2, Source: gaugeSource{name: "b", now: &now, max: &max, onFetch: cancel}},
+		{SourceID: 3, Source: gaugeSource{name: "c", now: &now, max: &max}},
+	}
+	rep, err := (&Collector{Publisher: pub, Runs: &fakeRuns{}, BatchSize: 1}).Run(ctx, jobs, time.Now())
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+	if len(pub.items) < 2 || len(rep.Sources) != 2 {
+		t.Errorf("published %d, sources %d", len(pub.items), len(rep.Sources))
 	}
 }

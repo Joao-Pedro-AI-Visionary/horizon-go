@@ -133,7 +133,7 @@ Abrir o front acorda o serviço e dispara o catch-up caso exista coleta vencida 
 | Render Free | 512 MB de RAM e menos de 1 CPU. Dorme depois de 15 min sem tráfego de entrada e leva cerca de 1 min pra acordar. Disco efêmero (perde arquivos ao reiniciar ou dormir). 750 h de instância por mês por workspace. Pode reiniciar a qualquer momento. | <https://render.com/docs/free>, <https://render.com/pricing> |
 | Neon Free | 100 CU-hours por projeto por mês, 1 GB de storage por projeto, 5 GB de egress. Suspende o compute depois de 5 min ocioso (não dá pra desligar), e o primeiro acesso depois disso leva uns segundos. | <https://neon.com/docs/introduction/plans> |
 | Neon pgvector | `CREATE EXTENSION vector` é suportado (0.8.0) | <https://neon.com/docs/extensions/pgvector> |
-| Groq Free, `openai/gpt-oss-20b` | 30 RPM, 1.000 requisições/dia, 8.000 tokens/min, 200.000 tokens/dia. Os headers de uma chamada real confirmaram 1.000 RPD e 8.000 TPM. | <https://console.groq.com/docs/rate-limits>, <https://console.groq.com/docs/models> |
+| Groq Free, `openai/gpt-oss-20b` | 10 RPM (visto num 429 em 27/12/2026; a doc cita 30), 1.000 requisições/dia, 8.000 tokens/min, 200.000 tokens/dia. Os headers de uma chamada real confirmaram 1.000 RPD e 8.000 TPM. | <https://console.groq.com/docs/rate-limits>, <https://console.groq.com/docs/models> |
 | Cloudflare Workers AI Free | 10.000 Neurons/dia, zerando às 00:00 UTC. O bge-base custa 6.058 Neurons por milhão de tokens de entrada (cerca de 1,6 M tokens/dia). Embeddings têm limite de 3.000 req/min. Entrada máxima de 512 tokens. | <https://developers.cloudflare.com/workers-ai/platform/pricing/>, <https://developers.cloudflare.com/workers-ai/platform/limits/>, <https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/> |
 
 O que isso significa na prática:
@@ -141,7 +141,7 @@ O que isso significa na prática:
 - **O gargalo é o Groq.** Cada notícia custa cerca de 1,5 a 2 mil tokens
   (prompt de até 4 mil caracteres mais a resposta), então os 200 mil tokens por
   dia pontuam em torno de **100 a 130 notícias novas por dia**. O adapter
-  espaça as chamadas (`LLM_RPM=20`), espera a janela de tokens por minuto
+  espaça as chamadas (`LLM_RPM`), espera a janela de tokens por minuto
   quando os headers `x-ratelimit-remaining-tokens` ficam baixos e respeita o
   `Retry-After` dos 429, com no máximo 3 tentativas. A tradução pt-BR de cada
   item sai do mesmo orçamento. Em 17–20/12/2026 a demanda passou da cota, e a
@@ -275,7 +275,7 @@ Veja `.env.production.example`. Resumo:
 | `LLM_RPM` | `10` | ajuste ao limite mostrado no AI Studio |
 | `LLM_FALLBACK_PROVIDER` | `groq` | `groq` usa a `GROQ_API_KEY` e, se ela também falhar, o Workers AI (com as credenciais CF); vazio = auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
 | `LLM_FALLBACK_MODEL` | (vazio) | padrão: `openai/gpt-oss-20b` no Groq, `@cf/openai/gpt-oss-20b` no Workers AI |
-| `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | (vazio) | padrão: `20` / sem teto no Groq, `60` / `2048` no Workers AI |
+| `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | (vazio) | padrão: `8` / sem teto no Groq, `60` / `2048` no Workers AI |
 | `LLM_FALLBACK_REASONING_EFFORT` | (vazio) | só Workers AI: padrão `low`; `none` omite o parâmetro |
 | `LLM_FALLBACK_DAILY_CALLS` | (vazio) | Groq: sem teto. Workers AI: `150`, teto de chamadas da reserva por dia UTC (~7.500 dos 10.000 neurons grátis; o resto fica para os embeddings) |
 | `EMBED_PROVIDER` | `cloudflare` | `ollama` (padrão local), `cloudflare` ou `none` |

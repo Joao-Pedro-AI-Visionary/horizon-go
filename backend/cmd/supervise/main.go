@@ -202,6 +202,10 @@ func (s *supervisor) start(sp spec) error {
 	}
 	cmd := exec.Command(sp.path, sp.args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if sp.name == "nats" {
+		w := &probeFilter{out: os.Stderr}
+		cmd.Stdout, cmd.Stderr = w, w
+	}
 	cmd.Env = s.env
 	if sp.memLimit != "" {
 		cmd.Env = setEnv(cmd.Env, "GOMEMLIMIT", sp.memLimit)

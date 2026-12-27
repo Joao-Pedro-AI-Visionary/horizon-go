@@ -372,7 +372,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      timeout + 2*time.Minute, // a triggered collection waits for its sources
+		WriteTimeout:      timeout + 5*time.Minute, // a triggered collection waits for its batches of sources
 		IdleTimeout:       2 * time.Minute,
 	}
 	schedCtx, cancelSched := context.WithCancel(ctx)
