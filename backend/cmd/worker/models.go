@@ -107,7 +107,7 @@ func buildModels(env func(string) string, onUsage func(context.Context, domain.T
 	return llm, emb, nil
 }
 
-// Fallback chat model (Workers AI, OpenAI-compatible endpoint).
+// Fallback chat model defaults for Workers AI (OpenAI-compatible endpoint).
 const (
 	cloudflareFallbackModel     = "@cf/openai/gpt-oss-20b"
 	cloudflareFallbackRPM       = 60   // well below the 300 RPM Workers AI text-generation limit
@@ -117,14 +117,15 @@ const (
 // buildFallback picks the chat model that answers while the primary is rate
 // limited or down (see internal/adapters/llm/fallback), or nil for none:
 //
-//	LLM_FALLBACK_PROVIDER  "" (auto) | cloudflare | none
+//	LLM_FALLBACK_PROVIDER  "" (auto) | groq | cloudflare | none
 //	    auto = cloudflare when the primary is hosted (groq, openai) and
 //	    CF_ACCOUNT_ID + CF_API_TOKEN are set (the embedding credentials:
-//	    no new key); none otherwise
-//	LLM_FALLBACK_MODEL     default @cf/openai/gpt-oss-20b
-//	LLM_FALLBACK_RPM       default 60
-//	LLM_FALLBACK_MAX_TOKENS default 2048
-//	LLM_FALLBACK_REASONING_EFFORT default low; "none" omits it
+//	    no new key); none otherwise. groq needs GROQ_API_KEY and must be
+//	    asked for by name.
+//	LLM_FALLBACK_MODEL     default openai/gpt-oss-20b (groq), @cf/openai/gpt-oss-20b (cloudflare)
+//	LLM_FALLBACK_RPM       default 20 (groq), 60 (cloudflare)
+//	LLM_FALLBACK_MAX_TOKENS default unset (groq), 2048 (cloudflare)
+//	LLM_FALLBACK_REASONING_EFFORT cloudflare only: default low; "none" omits it
 //
 // The Workers AI free allocation (10,000 neurons/day, reset 00:00 UTC) is
 // shared with the embeddings; on Workers Free a spent allocation fails the
@@ -152,12 +153,22 @@ func buildFallback(env func(string) string, onUsage func(context.Context, domain
 		if (primary != "groq" && primary != "openai") || acc == "" || tok == "" {
 			return nil, nil
 		}
+	case "groq":
+		key := strings.TrimSpace(env("GROQ_API_KEY"))
+		if key == "" {
+			return nil, fmt.Errorf("LLM_FALLBACK_PROVIDER=groq needs GROQ_API_KEY")
+		}
+		if strings.EqualFold(get("LLM_PROVIDER", "ollama"), "groq") {
+			return nil, fmt.Errorf("LLM_FALLBACK_PROVIDER=groq needs another LLM_PROVIDER: a spent Groq quota would stop both")
+		}
+		return openai.NewGroq(openai.GroqConfig{APIKey: key, Model: get("LLM_FALLBACK_MODEL", ""),
+			RPM: num("LLM_FALLBACK_RPM", 0), MaxTokens: num("LLM_FALLBACK_MAX_TOKENS", 0), OnUsage: onUsage}), nil
 	case "cloudflare":
 		if acc == "" || tok == "" {
 			return nil, fmt.Errorf("LLM_FALLBACK_PROVIDER=cloudflare needs CF_ACCOUNT_ID and CF_API_TOKEN")
 		}
 	default:
-		return nil, fmt.Errorf("unknown LLM_FALLBACK_PROVIDER %q (cloudflare or none)", p)
+		return nil, fmt.Errorf("unknown LLM_FALLBACK_PROVIDER %q (groq, cloudflare or none)", p)
 	}
 	effort := get("LLM_FALLBACK_REASONING_EFFORT", "low")
 	if strings.EqualFold(effort, "none") {
@@ -187,10 +198,14 @@ func buildFallback(env func(string) string, onUsage func(context.Context, domain
 // free daily neurons and leave the rest to the embeddings.
 const cloudflareFallbackDailyCalls = 150
 
-// fallbackDailyCalls reads LLM_FALLBACK_DAILY_CALLS.
+// fallbackDailyCalls reads LLM_FALLBACK_DAILY_CALLS. Groq has no default cap
+// (0): its quota is not shared with the embeddings and it answers 429 itself.
 func fallbackDailyCalls(env func(string) string) int {
 	if n, err := strconv.Atoi(strings.TrimSpace(env("LLM_FALLBACK_DAILY_CALLS"))); err == nil && n > 0 {
 		return n
+	}
+	if strings.EqualFold(strings.TrimSpace(env("LLM_FALLBACK_PROVIDER")), "groq") {
+		return 0
 	}
 	return cloudflareFallbackDailyCalls
 }

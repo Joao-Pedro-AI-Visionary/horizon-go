@@ -256,7 +256,8 @@ Veja `.env.production.example`. Resumo:
 | Variável | Produção | Observação |
 |---|---|---|
 | `DATABASE_URL` | segredo | Neon direto, `sslmode=require` |
-| `GROQ_API_KEY` | segredo | |
+| `OPENAI_API_KEY` | segredo | chave do Gemini (modelo principal) |
+| `GROQ_API_KEY` | segredo | modelo de reserva |
 | `CF_ACCOUNT_ID`, `CF_API_TOKEN` | segredo | |
 | `HORIZON_CORS_ORIGINS` | segredo/config | domínio da Vercel |
 | `HORIZON_ADMIN_TOKEN` | segredo | token fixo das automações (workflow, push do X) |
@@ -268,14 +269,15 @@ Veja `.env.production.example`. Resumo:
 | `RESET_FROM` | config | remetente (padrão `Horizon <onboarding@resend.dev>`) |
 | `FRONT_URL` | config | URL do painel usada no link (`https://horizon-web-eight.vercel.app`) |
 | `HORIZON_ENV` | `production` | liga o fail-closed (o Render também é detectado por `RENDER`) |
-| `LLM_PROVIDER` | `groq` | `ollama` (padrão local), `groq` ou `openai` |
-| `LLM_MODEL` | `openai/gpt-oss-20b` | |
-| `LLM_RPM` | `20` | |
-| `LLM_FALLBACK_PROVIDER` | (vazio = auto) | auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
-| `LLM_FALLBACK_MODEL` | `@cf/openai/gpt-oss-20b` | modelo de reserva do Workers AI |
-| `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | `60` / `2048` | |
-| `LLM_FALLBACK_REASONING_EFFORT` | `low` | `none` omite o parâmetro |
-| `LLM_FALLBACK_DAILY_CALLS` | `150` | teto de chamadas da reserva por dia UTC (~7.500 dos 10.000 neurons grátis; o resto fica para os embeddings) |
+| `LLM_PROVIDER` | `openai` | `ollama` (padrão local), `groq` ou `openai` (qualquer API compatível; em produção, o Gemini) |
+| `OPENAI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | |
+| `LLM_RPM` | `10` | ajuste ao limite mostrado no AI Studio |
+| `LLM_FALLBACK_PROVIDER` | `groq` | `groq` usa a `GROQ_API_KEY`; vazio = auto: `cloudflare` quando o primário é hospedado e há credenciais CF; `none` desliga |
+| `LLM_FALLBACK_MODEL` | (vazio) | padrão: `openai/gpt-oss-20b` no Groq, `@cf/openai/gpt-oss-20b` no Workers AI |
+| `LLM_FALLBACK_RPM` / `LLM_FALLBACK_MAX_TOKENS` | (vazio) | padrão: `20` / sem teto no Groq, `60` / `2048` no Workers AI |
+| `LLM_FALLBACK_REASONING_EFFORT` | (vazio) | só Workers AI: padrão `low`; `none` omite o parâmetro |
+| `LLM_FALLBACK_DAILY_CALLS` | (vazio) | Groq: sem teto. Workers AI: `150`, teto de chamadas da reserva por dia UTC (~7.500 dos 10.000 neurons grátis; o resto fica para os embeddings) |
 | `EMBED_PROVIDER` | `cloudflare` | `ollama` (padrão local), `cloudflare` ou `none` |
 | `EMBED_MODEL` | `@cf/baai/bge-base-en-v1.5` | precisa ter 768 dims |
 | `SCORE_WORKERS` | `1` | |
